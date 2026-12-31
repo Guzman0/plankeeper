@@ -2,6 +2,9 @@
 
 An agent that holds traders to their own plan, built on Metis Andromeda.
 
+- **Live app:** https://plankeeper-metis.netlify.app
+- **Contract:** [`0x9aA9C90E98AE9d0b6C966D71877c52AA55F7028E`](https://andromeda-explorer.metis.io/address/0x9aA9C90E98AE9d0b6C966D71877c52AA55F7028E)
+
 1. **Lock** an entry, stop, target and reason on-chain before the trade. A locked plan can't be edited or deleted.
 2. **Get questioned.** The agent checks the plan against live prices, recent volatility, the 20-day trend and your past record.
 3. **Get watched.** While the page is open, the agent checks whether your stop or target has been hit since you locked the plan.
