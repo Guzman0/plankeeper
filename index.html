@@ -11,38 +11,65 @@
 <main>
   <header><span class="brand">PlanKeeper</span><button id="connect">Connect wallet</button></header>
   <h1>Make the plan. Then keep it.</h1>
-  <p>Lock your entry, stop and target on Metis before you trade. The agent questions the plan, watches the price and keeps an honest record of whether you stuck to it.</p>
+  <p class="lead">Lock your entry, stop and target on Metis before you trade. The agent questions the plan, watches the price and keeps an honest record of whether you stuck to it. <a href="#start">New to Metis? Start here.</a></p>
   <p id="status" role="status"></p>
 
-  <h2>New plan</h2>
-  <form id="plan">
-    <div class="pair">
-      <label>Coin<select id="asset"><option value="0">BTC</option><option value="1">ETH</option><option value="2">SOL</option></select></label>
-      <label>Direction<select id="side"><option value="long">Long</option><option value="short">Short</option></select></label>
+  <div class="desk">
+    <form id="plan" aria-label="New plan">
+      <h2>New plan</h2>
+      <div class="pair">
+        <label>Coin<select id="asset"><option value="0">BTC</option><option value="1">ETH</option><option value="2">SOL</option></select></label>
+        <label>Direction<select id="side"><option value="long">Long</option><option value="short">Short</option></select></label>
+      </div>
+      <label>Entry price ($)<input id="entry" inputmode="decimal" autocomplete="off" required></label>
+      <div class="pair">
+        <label>Stop ($)<input id="stop" inputmode="decimal" autocomplete="off" required></label>
+        <label>Target ($)<input id="target" inputmode="decimal" autocomplete="off" required></label>
+      </div>
+      <label>Why this trade? (public)<textarea id="reason" rows="3" maxlength="280" required></textarea></label>
+      <button class="primary" id="ask">Ask the agent</button>
+    </form>
+    <div class="view">
+      <div class="view-head"><h3 id="viewTitle">Example plan</h3><span class="soft" id="viewNow">Loading price…</span></div>
+      <div class="scale" id="scale" aria-hidden="true"></div>
+      <div id="review" class="agent" aria-live="polite" hidden></div>
     </div>
-    <label>Entry price ($)<input id="entry" inputmode="decimal" required></label>
-    <div class="pair">
-      <label>Stop ($)<input id="stop" inputmode="decimal" required></label>
-      <label>Target ($)<input id="target" inputmode="decimal" required></label>
+  </div>
+
+  <section>
+    <h2>Your plans</h2>
+    <div id="mine" class="soft">Connect your wallet to see your plans.</div>
+  </section>
+
+  <section>
+    <h2>Who keeps their word</h2>
+    <p class="soft">Traders ranked by closed plans they followed. Exit prices are reported by each trader.</p>
+    <div id="board" class="soft">Loading…</div>
+    <p class="soft" style="margin-top:28px">Add a name so people recognise you here. It's public, and your X handle works well.</p>
+    <form id="nameForm" class="inline"><input id="name" maxlength="32" aria-label="Public name" placeholder="@yourhandle"><button>Save name</button></form>
+  </section>
+
+  <section id="start">
+    <h2>New to Metis? Start here</h2>
+    <div class="start">
+      <ol>
+        <li><h3>Get a wallet</h3><p>Install <a href="https://metamask.io">MetaMask</a> on your computer or phone. Write your recovery phrase on paper and never share it. PlanKeeper will never ask for it.</p></li>
+        <li><h3>Get about $1 of METIS</h3><p>METIS pays the network fee, which is usually around a cent for each action. Buy it on an exchange, then withdraw it to your wallet address. Check the exchange's minimum withdrawal and fee first.</p></li>
+        <li><h3>Connect and lock a plan</h3><p>Press Connect wallet at the top. PlanKeeper adds the Metis network to your wallet for you. On a phone, <a href="https://metamask.app.link/dapp/plankeeper-metis.netlify.app">open PlanKeeper inside MetaMask</a>.</p></li>
+      </ol>
+      <div class="note">
+        <h3>Choose the right network</h3>
+        <p>When you withdraw, pick Metis Andromeda. Some exchanges call it Metis or METISDAO.</p>
+        <p>METIS sent on Ethereum (ERC-20) won't pay fees here. To move it across, use the <a href="https://bridge.metis.io">official Metis bridge</a>. Ethereum's own fee can cost more than the METIS you need.</p>
+      </div>
     </div>
-    <label>Why this trade? (public)<textarea id="reason" rows="3" maxlength="280" required></textarea></label>
-    <button class="primary" id="ask">Ask the agent</button>
-  </form>
-  <section id="review" class="agent" hidden></section>
+  </section>
 
-  <h2>Your plans</h2>
-  <div id="mine" class="soft">Connect your wallet to see your plans.</div>
-
-  <h2>Who keeps their word</h2>
-  <p class="soft">Traders ranked by closed plans they followed. Exit prices are reported by each trader.</p>
-  <div id="board" class="soft">Loading…</div>
-
-  <h2>Your name</h2>
-  <form id="nameForm" class="inline"><input id="name" maxlength="32" aria-label="Public name" placeholder="@yourhandle"><button>Save</button></form>
-
-  <h2>Good to know</h2>
-  <p class="soft">PlanKeeper never touches your money or places trades. Everything you lock is public and permanent. The agent follows fixed rules using Coinbase or Binance prices, checks while this page is open, and doesn't give financial advice. You pay a small METIS network fee for each action.</p>
-  <p class="soft" id="contract"></p>
+  <section>
+    <h2>Good to know</h2>
+    <p class="soft">PlanKeeper never touches your money or places trades. Everything you lock is public and permanent. The agent follows fixed rules using Coinbase or Binance prices, checks while this page is open, and doesn't give financial advice. The contract hasn't been audited.</p>
+    <p class="soft" id="contract"></p>
+  </section>
 </main>
 <script src="ethers.umd.min.js"></script>
 <script src="config.js"></script>
@@ -62,6 +89,7 @@ const num = id => { const n = Number($(id).value.replace(/[$,\s]/g, "")); return
 async function connect() {
   signer = await connectWallet(); me = await signer.getAddress();
   $("connect").textContent = me.slice(0, 6) + "…" + me.slice(-4);
+  if (live) reader.runner.getBalance(me).then(b => { if (b < 10n ** 16n && !busy) say("This wallet has " + Number(ethers.formatEther(b)).toFixed(4) + " METIS on Andromeda, which may not cover the fee. The guide below shows how to get some."); }).catch(() => {});
 }
 async function send(action, done) {
   if (busy) return false;
@@ -107,10 +135,13 @@ function drawMine() {
   box.replaceChildren(); if (!list.length) { box.textContent = "You haven't locked a plan yet."; return; }
   list.forEach(p => {
     const card = el("article", null, "card");
-    card.append(el("strong", Agent.COINS[p.asset] + (p.long ? " long" : " short")), el("p", `Entry ${usd(p.entry)}, stop ${usd(p.stop)}, target ${usd(p.target)}`), el("p", "“" + p.reason + "”", "soft"));
+    card.append(el("h3", Agent.COINS[p.asset] + (p.long ? " long" : " short")), el("p", `Entry ${usd(p.entry)}, stop ${usd(p.stop)}, target ${usd(p.target)}`), el("p", "“" + p.reason + "”", "soft"));
     if (p.closedAt) { const v = Agent.judge(p); card.append(el("p", v.text + ` (${usd(p.exit)})`, v.kept ? "up" : "down")); box.append(card); return; }
     const note = el("p", "Agent is checking the price…", "agent"); card.append(note);
-    Agent.watch(p).then(w => { note.textContent = w.text; note.classList.toggle("alert", w.alert); }).catch(() => { note.textContent = "Prices aren't loading right now. Check your exchange."; });
+    Agent.watch(p).then(w => { const pin = el("span", null, "pin"); pin.style.left = Math.max(0, Math.min(100, (w.now - p.stop) / (p.target - p.stop) * 100)) + "%"; bar.append(pin); note.textContent = w.text; note.classList.toggle("alert", w.alert); }).catch(() => { note.textContent = "Prices aren't loading right now. Check your exchange."; });
+    const bar = el("div", null, "bar"), ends = el("div", null, "ends"), split = Math.abs(p.entry - p.stop) / Math.abs(p.target - p.stop) * 100;
+    const l = el("i", null, "l"), w = el("i", null, "w"); l.style.width = split + "%"; w.style.width = 100 - split + "%"; bar.append(l, w);
+    ends.append(el("span", "Stop " + usd(p.stop)), el("span", "Target " + usd(p.target)));
     const row = el("div", null, "actions");
     if (p.lastDay < Math.floor(Date.now() / 86400000)) {
       const calm = el("button", "Still on plan"), tempt = el("button", "Tempted to break it");
@@ -120,7 +151,7 @@ function drawMine() {
     } else row.append(el("span", "Checked in today", "soft"));
     const f = el("form", null, "inline"), x = el("input"), b = el("button", "Close plan"); x.inputMode = "decimal"; x.placeholder = "Exit price ($)"; x.setAttribute("aria-label", "Exit price"); f.append(x, b);
     f.onsubmit = e => { e.preventDefault(); const v = Number(x.value.replace(/[$,\s]/g, "")); if (!(v > 0 && v < 1e9)) return say("Enter the price you got out at."); send(c => c.close(p.id, units(v)), "Plan closed. " + Agent.judge({ ...p, exit: v }).text + "."); };
-    card.append(row, f); box.append(card);
+    card.insertBefore(bar, note); card.insertBefore(ends, note); card.append(row, f); box.append(card);
   });
 }
 
@@ -141,7 +172,32 @@ $("plan").onsubmit = async e => {
   b.onclick = async () => { if (await send(c => c.lock(p.asset, p.long, units(p.entry), units(p.stop), units(p.target), p.reason), "Plan locked. It can't be changed now.")) { box.hidden = true; $("plan").reset(); } };
   box.append(b);
 };
-$("plan").oninput = () => { $("review").hidden = true; };
+// Draw the plan as a price scale: profit zone, loss zone, live price
+const seen = {};
+async function drawScale() {
+  const asset = Number($("asset").value), long = $("side").value === "long", box = $("scale"), d = long ? 1 : -1;
+  if (!seen[asset] || Date.now() - seen[asset].at > 30000) {
+    try { seen[asset] = { at: Date.now(), price: await Agent.price(asset) }; } catch (e) { /* keep the last price, if any */ }
+    if (asset !== Number($("asset").value)) return;
+  }
+  const now = seen[asset] && seen[asset].price;
+  $("viewNow").textContent = Agent.COINS[asset] + (now ? " now " + usd(now) : " price unavailable");
+  let entry = num("entry"), stop = num("stop"), target = num("target");
+  const mine = (target - entry) * d > 0 && (entry - stop) * d > 0;
+  if (!mine) { if (!now) { box.replaceChildren(); return; } entry = now; stop = now * (1 - .04 * d); target = now * (1 + .09 * d); }
+  $("viewTitle").textContent = mine ? "Your plan" : "Example plan";
+  const lo = Math.min(stop, target), hi = Math.max(stop, target), y = v => 6 + (hi - v) / (hi - lo) * 88, e = y(entry);
+  box.className = "scale" + (long ? "" : " short");
+  const zone = (cls, a, b) => { const z = el("div", null, "zone " + cls); z.style.top = Math.min(a, b) + "%"; z.style.height = Math.abs(a - b) + "%"; return z; };
+  const tag = (name, v, at) => { const t = el("div", null, "tag"); t.append(el("b", usd(v)), el("span", name)); t.style.top = at + "%"; return t; };
+  const change = v => Math.abs((v - entry) / entry * 100).toFixed(1) + "%";
+  box.replaceChildren(zone("win", y(target), e), zone("lose", y(stop), e),
+    tag("Target, " + change(target) + " gain", target, y(target)), tag("Entry", entry, Math.max(23, Math.min(77, e))), tag("Stop, " + change(stop) + " loss", stop, y(stop)));
+  if (now && now >= lo && now <= hi) { const n = el("div", null, "now"); n.style.top = y(now) + "%"; box.append(n); }
+}
+$("plan").oninput = () => { $("review").hidden = true; drawScale(); };
+$("plan").onreset = () => setTimeout(drawScale);
+setInterval(drawScale, 60000); drawScale();
 $("connect").onclick = () => connect().then(load).catch(e => say(plainError(e)));
 $("nameForm").onsubmit = e => { e.preventDefault(); const n = $("name").value.trim(); if (!n) return; if (new TextEncoder().encode(n).length > 32) return say("That name is too long."); send(c => c.setHandle(n), "Name saved."); };
 if (live) { const a = el("a", "View the contract on the Metis explorer"); a.href = C.explorer + "/address/" + C.contract; $("contract").append(a); } else say("Not launched yet. The contract address still needs adding to config.js.");
