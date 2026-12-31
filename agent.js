@@ -1,10 +1,14 @@
 // The PlanKeeper agent: reads live market data, questions a plan, watches it and judges the result.
 // It is rule-based, so every message can be traced to a check below.
 window.Agent = (() => {
-  const COINS = ["BTC", "ETH", "SOL"], API = "https://api.exchange.coinbase.com/products/";
-  const get = async path => { const r = await fetch(API + path); if (!r.ok) throw new Error("Prices aren't loading right now."); return r.json(); };
-  const price = async i => Number((await get(COINS[i] + "-USD/ticker")).price);
-  const candles = (i, g) => get(COINS[i] + "-USD/candles?granularity=" + g); // [time, low, high, open, close, volume], newest first
+  const COINS = ["BTC", "ETH", "SOL"], CB = "https://api.exchange.coinbase.com/products/", BN = "https://data-api.binance.vision/api/v3/";
+  const SPANS = { 3600: "1h", 21600: "6h", 86400: "1d" };
+  const get = async url => { const r = await fetch(url, { signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error("Prices aren't loading right now."); return r.json(); };
+  // Coinbase first, Binance's public data feed if Coinbase can't be reached
+  const price = i => get(CB + COINS[i] + "-USD/ticker").catch(() => get(BN + "ticker/price?symbol=" + COINS[i] + "USDT")).then(r => Number(r.price));
+  // [time, low, high, open, close], newest first
+  const candles = (i, g) => get(CB + COINS[i] + "-USD/candles?granularity=" + g).catch(async () =>
+    (await get(BN + "klines?symbol=" + COINS[i] + "USDT&interval=" + SPANS[g] + "&limit=300")).map(k => [k[0] / 1000, +k[3], +k[2], +k[1], +k[4]]).reverse());
   const pct = x => (x * 100).toFixed(1) + "%";
 
   // Returns questions to answer before locking. `past` is this trader's closed plans.
