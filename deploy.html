@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Deploy PlanKeeper</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Deploy the contract</h1>
+  <p>This puts the PlanKeeper contract on Metis Andromeda from your own wallet. You pay a small METIS network fee. You only need to do it once.</p>
+  <button id="go" class="primary">Connect wallet and deploy</button>
+  <p id="status" role="status"></p>
+</main>
+<script src="ethers.umd.min.js"></script>
+<script src="config.js"></script>
+<script src="wallet.js"></script>
+<script src="artifact.js"></script>
+<script>
+const go = document.getElementById("go"), status = document.getElementById("status");
+go.onclick = async () => {
+  go.disabled = true;
+  try {
+    status.textContent = "Check your wallet…";
+    const signer = await connectWallet();
+    const factory = new ethers.ContractFactory(ARTIFACT.abi, ARTIFACT.bytecode, signer);
+    const contract = await factory.deploy();
+    status.textContent = "Sent. Transaction: " + contract.deploymentTransaction().hash + ". Waiting for it to confirm…";
+    await contract.waitForDeployment();
+    status.textContent = "Done. Contract address: " + (await contract.getAddress());
+  } catch (e) {
+    status.textContent = plainError(e);
+    go.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

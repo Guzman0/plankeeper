@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlanKeeper</title>
+<meta name="description" content="The agent that holds you to your trade plan. Recorded on Metis.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header><span class="brand">PlanKeeper</span><button id="connect">Connect wallet</button></header>
+  <h1>Make the plan. Then keep it.</h1>
+  <p>Lock your entry, stop and target on Metis before you trade. The agent questions the plan, watches the price and keeps an honest record of whether you stuck to it.</p>
+  <p id="status" role="status"></p>
+
+  <h2>New plan</h2>
+  <form id="plan">
+    <div class="pair">
+      <label>Coin<select id="asset"><option value="0">BTC</option><option value="1">ETH</option><option value="2">SOL</option></select></label>
+      <label>Direction<select id="side"><option value="long">Long</option><option value="short">Short</option></select></label>
+    </div>
+    <label>Entry price ($)<input id="entry" inputmode="decimal" required></label>
+    <div class="pair">
+      <label>Stop ($)<input id="stop" inputmode="decimal" required></label>
+      <label>Target ($)<input id="target" inputmode="decimal" required></label>
+    </div>
+    <label>Why this trade? (public)<textarea id="reason" rows="3" maxlength="280" required></textarea></label>
+    <button class="primary" id="ask">Ask the agent</button>
+  </form>
+  <section id="review" class="agent" hidden></section>
+
+  <h2>Your plans</h2>
+  <div id="mine" class="soft">Connect your wallet to see your plans.</div>
+
+  <h2>Who keeps their word</h2>
+  <p class="soft">Traders ranked by closed plans they followed. Exit prices are reported by each trader.</p>
+  <div id="board" class="soft">Loading…</div>
+
+  <h2>Your name</h2>
+  <form id="nameForm" class="inline"><input id="name" maxlength="32" aria-label="Public name" placeholder="@yourhandle"><button>Save</button></form>
+
+  <h2>Good to know</h2>
+  <p class="soft">PlanKeeper never touches your money or places trades. Everything you lock is public and permanent. The agent follows fixed rules using Coinbase prices, checks while this page is open, and doesn't give financial advice. You pay a small METIS network fee for each action.</p>
+  <p class="soft" id="contract"></p>
+</main>
+<script src="ethers.umd.min.js"></script>
+<script src="config.js"></script>
+<script src="wallet.js"></script>
+<script src="artifact.js"></script>
+<script src="agent.js"></script>
+<script>
+const C = window.DAPP, $ = id => document.getElementById(id), live = ethers.isAddress(C.contract);
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+const reader = live ? new ethers.Contract(C.contract, ARTIFACT.abi, new ethers.JsonRpcProvider(C.rpc, C.chainId, { staticNetwork: true })) : null;
+const usd = n => "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const units = n => BigInt(Math.round(n * 1e6));
+let me = null, signer = null, busy = false, plans = [];
+const say = t => { $("status").textContent = t; };
+const num = id => { const n = Number($(id).value.replace(/[$,\s]/g, "")); return n > 0 && n < 1e9 ? n : NaN; };
+
+async function connect() {
+  signer = await connectWallet(); me = await signer.getAddress();
+  $("connect").textContent = me.slice(0, 6) + "…" + me.slice(-4);
+}
+async function send(action, done) {
+  if (busy) return false;
+  if (!live) { say("Not launched yet."); return false; }
+  busy = true; let ok = false;
+  try {
+    say("Check your wallet…"); await connect();
+    const tx = await action(new ethers.Contract(C.contract, ARTIFACT.abi, signer));
+    say("Sent. Waiting for Metis to confirm…"); await tx.wait(); say(done); ok = true;
+  } catch (e) { say(plainError(e)); }
+  busy = false; await load(); return ok;
+}
+
+async function load() {
+  if (!live) { $("board").textContent = "Opens at launch."; return; }
+  try {
+    const total = Number(await reader.planCount()), all = [];
+    for (let o = 0; o < total; o += 50) {
+      const [page, handles] = await reader.getPlans(o, 50);
+      page.forEach((p, i) => all.push({ id: o + i, trader: p.trader, name: handles[i], asset: Number(p.asset), long: p.long,
+        openedAt: Number(p.openedAt), closedAt: Number(p.closedAt), entry: Number(p.entry) / 1e6, stop: Number(p.stop) / 1e6,
+        target: Number(p.target) / 1e6, exit: Number(p.exit) / 1e6, checkIns: Number(p.checkIns), lastDay: Number(p.lastCheckInDay),
+        tempted: Number(p.tempted), reason: p.reason }));
+    }
+    plans = all; drawBoard(); drawMine();
+  } catch (e) { $("board").textContent = "Couldn't load the record. Refresh to try again."; }
+}
+
+function drawBoard() {
+  const by = {};
+  plans.forEach(p => { const t = by[p.trader] ||= { name: p.name || p.trader.slice(0, 6) + "…" + p.trader.slice(-4), trader: p.trader, kept: 0, closed: 0, open: 0 };
+    if (p.closedAt) { t.closed++; if (Agent.judge(p).kept) t.kept++; } else t.open++; });
+  const rows = Object.values(by).sort((a, b) => b.kept - a.kept || a.closed - b.closed);
+  if (!rows.length) { $("board").textContent = "No plans yet. Yours could be first."; return; }
+  const t = el("table"), h = el("tr"); ["Trader", "Kept", "Closed", "Open"].forEach(x => h.append(el("th", x))); t.append(h);
+  rows.slice(0, 100).forEach((r, i) => { const tr = el("tr", null, r.trader === me ? "me" : ""); tr.append(el("td", (i + 1) + ". " + r.name), el("td", r.kept), el("td", r.closed), el("td", r.open)); t.append(tr); });
+  $("board").replaceChildren(t);
+}
+
+function drawMine() {
+  const box = $("mine"); if (!me) return;
+  const list = plans.filter(p => p.trader === me).sort((a, b) => !!a.closedAt - !!b.closedAt || b.id - a.id);
+  box.replaceChildren(); if (!list.length) { box.textContent = "You haven't locked a plan yet."; return; }
+  list.forEach(p => {
+    const card = el("article", null, "card");
+    card.append(el("strong", Agent.COINS[p.asset] + (p.long ? " long" : " short")), el("p", `Entry ${usd(p.entry)}, stop ${usd(p.stop)}, target ${usd(p.target)}`), el("p", "“" + p.reason + "”", "soft"));
+    if (p.closedAt) { const v = Agent.judge(p); card.append(el("p", v.text + ` (${usd(p.exit)})`, v.kept ? "up" : "down")); box.append(card); return; }
+    const note = el("p", "Agent is checking the price…", "agent"); card.append(note);
+    Agent.watch(p).then(w => { note.textContent = w.text; note.classList.toggle("alert", w.alert); }).catch(() => { note.textContent = "Prices aren't loading right now. Check your exchange."; });
+    const row = el("div", null, "actions");
+    if (p.lastDay < Math.floor(Date.now() / 86400000)) {
+      const calm = el("button", "Still on plan"), tempt = el("button", "Tempted to break it");
+      calm.onclick = () => send(c => c.checkIn(p.id, false), "Checked in. Keep going.");
+      tempt.onclick = () => send(c => c.checkIn(p.id, true), "Logged. Read your reason again before you touch anything.");
+      row.append(calm, tempt);
+    } else row.append(el("span", "Checked in today", "soft"));
+    const f = el("form", null, "inline"), x = el("input"), b = el("button", "Close plan"); x.inputMode = "decimal"; x.placeholder = "Exit price ($)"; x.setAttribute("aria-label", "Exit price"); f.append(x, b);
+    f.onsubmit = e => { e.preventDefault(); const v = Number(x.value.replace(/[$,\s]/g, "")); if (!(v > 0 && v < 1e9)) return say("Enter the price you got out at."); send(c => c.close(p.id, units(v)), "Plan closed. " + Agent.judge({ ...p, exit: v }).text + "."); };
+    card.append(row, f); box.append(card);
+  });
+}
+
+$("plan").onsubmit = async e => {
+  e.preventDefault(); if (busy) return;
+  const p = { asset: Number($("asset").value), long: $("side").value === "long", entry: num("entry"), stop: num("stop"), target: num("target"), reason: $("reason").value.trim() };
+  if ([p.entry, p.stop, p.target].some(Number.isNaN)) return say("Enter prices as plain numbers.");
+  if (p.long ? !(p.stop < p.entry && p.entry < p.target) : !(p.target < p.entry && p.entry < p.stop)) return say(p.long ? "For a long, the stop goes below your entry and the target above it." : "For a short, the stop goes above your entry and the target below it.");
+  if (new TextEncoder().encode(p.reason).length > 280) return say("Your reason is too long.");
+  const box = $("review"); box.hidden = false; box.replaceChildren(el("p", "Checking your plan against the market…")); say("");
+  try {
+    const own = plans.filter(x => x.trader === me), r = await Agent.review(p, own.filter(x => x.closedAt), own.filter(x => !x.closedAt).length);
+    box.replaceChildren(el("p", `Price now: ${usd(r.now)}. You stand to make ${r.ratio.toFixed(1)}× what you risk.`));
+    if (r.questions.length) { box.append(el("strong", "Before you lock it:")); const ul = el("ul"); r.questions.forEach(q => ul.append(el("li", q))); box.append(ul); }
+    else box.append(el("p", "Nothing in this plan trips my checks. That doesn't mean it will win."));
+  } catch (err) { box.replaceChildren(el("p", "Prices aren't loading right now, so I can't check this plan. You can still lock it.")); }
+  const b = el("button", "Lock this plan on Metis", "primary"); b.type = "button";
+  b.onclick = async () => { if (await send(c => c.lock(p.asset, p.long, units(p.entry), units(p.stop), units(p.target), p.reason), "Plan locked. It can't be changed now.")) { box.hidden = true; $("plan").reset(); } };
+  box.append(b);
+};
+$("plan").oninput = () => { $("review").hidden = true; };
+$("connect").onclick = () => connect().then(load).catch(e => say(plainError(e)));
+$("nameForm").onsubmit = e => { e.preventDefault(); const n = $("name").value.trim(); if (!n) return; if (new TextEncoder().encode(n).length > 32) return say("That name is too long."); send(c => c.setHandle(n), "Name saved."); };
+if (live) { const a = el("a", "View the contract on the Metis explorer"); a.href = C.explorer + "/address/" + C.contract; $("contract").append(a); } else say("Not launched yet. The contract address still needs adding to config.js.");
+if (window.ethereum && window.ethereum.on) window.ethereum.on("accountsChanged", () => location.reload());
+setInterval(() => { if (!busy && me && !(document.activeElement && $("mine").contains(document.activeElement))) load(); }, 120000);
+load();
+</script>
+</body>
+</html>
