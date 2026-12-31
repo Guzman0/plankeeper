@@ -11,6 +11,7 @@
 <main>
   <h1>Deploy the contract</h1>
   <p>This puts the PlanKeeper contract on Metis Andromeda from your own wallet. You pay a small METIS network fee. You only need to do it once.</p>
+  <p id="net" class="soft">Checking Metis…</p>
   <button id="go" class="primary">Connect wallet and deploy</button>
   <p id="status" role="status"></p>
 </main>
@@ -19,14 +20,35 @@
 <script src="wallet.js"></script>
 <script src="artifact.js"></script>
 <script>
-const go = document.getElementById("go"), status = document.getElementById("status");
+const go = document.getElementById("go"), status = document.getElementById("status"), net = document.getElementById("net");
+const rpc = new ethers.JsonRpcProvider(DAPP.rpc, DAPP.chainId, { staticNetwork: true });
+const metis = wei => Number(ethers.formatEther(wei)).toFixed(4) + " METIS";
+
+// Ask Metis itself what the deployment costs, without a wallet
+async function quote(from) {
+  const [gas, price] = await Promise.all([
+    rpc.estimateGas({ from: from || "0x000000000000000000000000000000000000dEaD", data: ARTIFACT.bytecode }),
+    rpc.send("eth_gasPrice", [])
+  ]);
+  return { gas, fee: gas * BigInt(price) };
+}
+quote().then(q => { net.textContent = "Metis is reachable. Estimated fee: " + metis(q.fee) + "."; })
+  .catch(e => { net.textContent = "Couldn't get a quote from Metis. " + plainError(e); });
+
 go.onclick = async () => {
   go.disabled = true;
   try {
     status.textContent = "Check your wallet…";
-    const signer = await connectWallet();
+    const signer = await connectWallet(), me = await signer.getAddress();
+    status.textContent = "Checking your balance…";
+    const [balance, q] = await Promise.all([rpc.getBalance(me), quote()]);
+    if (balance < q.fee * 12n / 10n) {
+      status.textContent = "This account (" + me + ") has " + metis(balance) + " on Metis Andromeda. You need about " + metis(q.fee * 12n / 10n) + ". Send METIS to it on the Metis Andromeda network, then try again.";
+      go.disabled = false; return;
+    }
+    status.textContent = "Balance: " + metis(balance) + ". Approve the deployment in your wallet…";
     const factory = new ethers.ContractFactory(ARTIFACT.abi, ARTIFACT.bytecode, signer);
-    const contract = await factory.deploy();
+    const contract = await factory.deploy({ gasLimit: q.gas * 12n / 10n });
     status.textContent = "Sent. Transaction: " + contract.deploymentTransaction().hash + ". Waiting for it to confirm…";
     await contract.waitForDeployment();
     status.textContent = "Done. Contract address: " + (await contract.getAddress());

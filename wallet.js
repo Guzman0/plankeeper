@@ -28,11 +28,22 @@ window.connectWallet = async function () {
 };
 
 window.plainError = function (e) {
-  const code = e && (e.code || (e.info && e.info.error && e.info.error.code));
-  const text = String((e && (e.reason || e.shortMessage || e.message)) || e);
-  if (text === "NO_WALLET") return "No wallet found. On a phone, open this page in your wallet app's browser.";
-  if (code === 4001 || code === "ACTION_REJECTED") return "You cancelled it in your wallet.";
-  if (code === "INSUFFICIENT_FUNDS" || /insufficient funds/i.test(text)) return "Not enough METIS on Andromeda to pay the network fee.";
-  if (/Already checked in today/.test(text)) return "That was already done.";
-  return text.slice(0, 160);
+  // Wallets bury the real reason at different depths, so collect every message and code
+  const texts = [], codes = [], seen = new Set();
+  (function dig(x, depth) {
+    if (!x || depth > 6 || seen.has(x)) return;
+    if (typeof x === "string") { texts.push(x); return; }
+    if (typeof x !== "object") return;
+    seen.add(x);
+    if (x.code !== undefined) codes.push(x.code);
+    for (const k of ["reason", "message", "error", "info", "data", "cause", "originalError"]) dig(x[k], depth + 1);
+  })(e, 0);
+  const all = texts.join(" | ");
+  if (/NO_WALLET/.test(all)) return "No wallet found. On a phone, open this page in your wallet app's browser.";
+  if (codes.includes(4001) || codes.includes("ACTION_REJECTED")) return "You cancelled it in your wallet.";
+  if (codes.includes(-32002)) return "Your wallet already has a request open. Open the wallet, finish or reject it, then try again.";
+  if (codes.includes("INSUFFICIENT_FUNDS") || /insufficient (funds|balance)|exceeds the balance/i.test(all)) return "Not enough METIS on Andromeda to pay the network fee.";
+  if (/Already checked in today/.test(all)) return "You already checked in today.";
+  const useful = texts.filter(t => !/could not coalesce|^missing revert data/i.test(t)).sort((a, b) => a.length - b.length)[0];
+  return ("Your wallet or Metis returned an error: " + (useful || all || "unknown")).slice(0, 260);
 };
