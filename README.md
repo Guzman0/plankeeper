@@ -32,3 +32,12 @@ Host the folder, open `/deploy.html` with a wallet holding a little METIS on And
 ## Sign-in
 
 Set `privyAppId` in `config.js` to let people sign in with email or a wallet through Privy. Leave it empty to use browser wallets only. `privy-src/` holds the source; run `npm install --legacy-peer-deps && npm run build` there to rebuild `privy/`.
+
+## Money plans (not live yet)
+
+`contracts/PlanVault.sol` locks a plan together with 1 to 10 USDC. It buys METIS on Netswap when the plan opens and sells when Chainlink's METIS price reaches the stop or target. It has no owner and no fee, and plans can't be edited. It hasn't been audited.
+
+- `vault.js`: the Money plan page. Hidden until `vault` is set in `config.js`.
+- `agent-src/agent.mjs`: runs every five minutes on Netlify and sells plans that are due. It needs `AGENT_KEY`, the private key of a separate wallet that only holds a little METIS for fees. The contract pays the trader, whoever triggers the sale. After editing it, run `npm install && npm run build` in `agent-src`.
+- `netlify/functions/plan.mjs`: turns a sentence into a plan with Claude through Netlify's AI Gateway. Off unless `AI_HELPER` is `on`.
+- `deploy-vault.html`: rehearses whole plans on Metis with a read-only call (`contracts/LiveCheck.sol`), then deploys from a browser wallet.

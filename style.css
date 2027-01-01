@@ -131,3 +131,9 @@ dialog { width:min(780px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); ov
 @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } .hold.holding::before { transition:transform 1.1s linear !important; } }
 
 .address { overflow-wrap:anywhere; font-size:19px; font-weight:640; }
+
+/* Money plans */
+.pad { padding:22px; display:grid; gap:16px; } .pad .primary { width:100%; } #mTalk { display:grid; gap:10px; padding-bottom:18px; border-bottom:1px solid var(--line); } #mTalk p { margin:0; } #mTalk p:empty { display:none; }
+.desk.even { grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr); gap:40px; } .small { font-size:21px; margin-top:34px; } .plain { padding-left:20px; margin:0 0 16px; color:var(--mist); } .plain li { padding:5px 0; } .plain li::marker { color:var(--sky); }
+@media (max-width:900px) { .desk.even { grid-template-columns:minmax(0,1fr); } nav:has(.with-vault:not([hidden])) a { padding:10px 6px; font-size:15px; } }
+@media (max-width:520px) { nav:has(.with-vault:not([hidden])) a { padding:10px 4px; font-size:14.5px; letter-spacing:-.01em; } nav:has(.with-vault:not([hidden])) i { right:-3px; } }

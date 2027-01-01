@@ -13,7 +13,7 @@ function say(text, stay) { const s = $("status"); s.textContent = text; s.classL
 
 /* Views */
 function route() {
-  const hash = location.hash.slice(1), id = hash.match(/^p\/(\d+)$/), view = ["plan", "record", "floor", "start"].includes(hash) ? hash : id ? null : "plan";
+  const hash = location.hash.slice(1), id = hash.match(/^p\/(\d+)$/), view = ["plan", "record", "floor", "start"].concat(ethers.isAddress(C.vault) ? "money" : []).includes(hash) ? hash : id ? null : "plan";
   if (view) {
     document.querySelectorAll("[data-view]").forEach(v => { v.hidden = v.dataset.view !== view; });
     document.querySelectorAll("nav a").forEach(a => a.getAttribute("href") === "#" + view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
@@ -118,14 +118,15 @@ $("plan").onsubmit = async e => {
 };
 
 /* Press and hold to commit */
-(() => {
-  const b = $("lock"); let timer = null;
-  const start = e => { if (busy || timer || (e.button > 0)) return; b.classList.add("holding"); timer = setTimeout(() => { stop(); lockPlan(); }, 1100); };
+function holdToConfirm(b, go) {
+  let timer = null;
+  const start = e => { if (busy || timer || (e.button > 0)) return; b.classList.add("holding"); timer = setTimeout(() => { stop(); go(); }, 1100); };
   const stop = () => { clearTimeout(timer); timer = null; b.classList.remove("holding"); };
   b.onpointerdown = start; b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.oncontextmenu = e => e.preventDefault();
   b.onkeydown = e => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); start(e); } }; b.onkeyup = b.onblur = stop;
-  b.onclick = e => { if (e.detail === 0 && !timer) lockPlan(); }; // assistive tech clicks without a press
-})();
+  b.onclick = e => { if (e.detail === 0 && !timer) go(); }; // assistive tech clicks without a press
+}
+holdToConfirm($("lock"), () => lockPlan());
 async function lockPlan() {
   const p = drafting; if (!p) return;
   const receipt = await send(c => c.lock(p.asset, p.long, units(p.entry), units(p.stop), units(p.target), p.reason), "Plan locked. It can't be changed now."); if (!receipt) return;

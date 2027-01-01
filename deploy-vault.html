@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Deploy PlanVault</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Deploy the escrow contract</h1>
+  <p>This puts PlanVault on Metis Andromeda from your own wallet. It costs a small METIS network fee and doesn't move any USDC. First, rehearse it: Metis runs whole plans against the real exchange without sending anything or using your wallet.</p>
+  <button id="check">Rehearse on Metis</button>
+  <ul id="results" class="checks"></ul>
+  <button id="go" class="primary" disabled>Connect wallet and deploy</button>
+  <p id="status" role="status"></p>
+</main>
+<script src="ethers.umd.min.js"></script>
+<script src="config.js"></script>
+<script>DAPP.privyAppId = ""; // deploy from a browser wallet</script>
+<script src="wallet.js"></script>
+<script src="artifact-vault.js"></script>
+<script>
+const $ = id => document.getElementById(id), status = $("status"), A = VAULT_ARTIFACT, rpc = new ethers.JsonRpcProvider(DAPP.rpc, DAPP.chainId, { staticNetwork: true });
+const args = [DAPP.usdc, DAPP.metis, DAPP.router, DAPP.feed], coder = ethers.AbiCoder.defaultAbiCoder(), packed = coder.encode(["address", "address", "address", "address"], args).slice(2);
+const metis = wei => Number(ethers.formatEther(wei)).toFixed(4) + " METIS", show = n => "$" + (Number(n) / 1e6).toFixed(4);
+const line = (ok, name, text) => { const li = document.createElement("li"), b = document.createElement("b"), s = document.createElement("span"); li.className = ok ? "ok" : "ask"; b.textContent = name; s.textContent = text; li.append(b, s); $("results").append(li); return ok; };
+
+// A wallet with plenty of METIS, used only as the pretend sender of a read-only call
+const RICH = ["0xDeadDeAddeAddEAddeadDEaDDEAdDeaDDeAD0000", DAPP.router, "0x4200000000000000000000000000000000000010"];
+async function sender(need) {
+  const pair = await rpc.call({ to: DAPP.router, data: "0xc45a0155" }).then(f => rpc.call({ to: ethers.getAddress("0x" + f.slice(26)), data: "0xe6a43905" + coder.encode(["address", "address"], [DAPP.usdc, DAPP.metis]).slice(2) })).then(x => ethers.getAddress("0x" + x.slice(26)));
+  for (const a of RICH.concat(pair)) if (await rpc.getBalance(a) > need) return a;
+  throw new Error("Couldn't find a wallet to rehearse with.");
+}
+$("check").onclick = async () => {
+  $("check").disabled = true; $("results").replaceChildren(); status.textContent = "Rehearsing…";
+  try {
+    const value = ethers.parseEther("10"), from = await sender(value * 2n);
+    const raw = await rpc.send("eth_call", [{ from, value: ethers.toQuantity(value), data: A.check + packed, gas: "0x1c9c380", gasPrice: "0x0" }, "latest"]);
+    const [usdc, price, left, coins, stop, dust] = coder.decode(["uint256[6]"], raw)[0];
+    const ok = [line(usdc > 3000000n, "The exchange works", "10 METIS sold for " + show(usdc) + "."),
+      line(price > 0n, "The price feed is live", "METIS is $" + (Number(price) / 1e8).toFixed(4) + "."),
+      line(left > 970000n && left < 1010000n, "Leaving early", "A $1 plan closed straight away returned " + show(left) + "."),
+      line(coins > 0n, "Taking the METIS out", "A $1 plan returned " + metis(coins) + "."),
+      line(stop > 940000n && stop < 1010000n, "Selling at the stop", "With a pretend price drop, the contract sold on the real exchange for " + show(stop) + "."),
+      line(dust === 0n, "Nothing left behind", "The contract held " + (dust === 0n ? "nothing" : "something") + " after every plan closed.")].every(Boolean);
+    $("go").disabled = !ok; status.textContent = ok ? "All checks passed. You can deploy." : "Something looks wrong. Don't deploy. Send this page to Claude.";
+  } catch (e) { status.textContent = "The rehearsal failed, so don't deploy yet. " + plainError(e); }
+  $("check").disabled = false;
+};
+$("go").onclick = async () => {
+  $("go").disabled = true;
+  try {
+    status.textContent = "Check your wallet…"; const signer = await connectWallet(), me = await signer.getAddress(), data = A.bytecode + packed;
+    const [balance, gas, price] = await Promise.all([rpc.getBalance(me), rpc.estimateGas({ from: me, data }), rpc.send("eth_gasPrice", [])]), need = gas * BigInt(price) * 13n / 10n;
+    if (balance < need) { status.textContent = "This account (" + me + ") has " + metis(balance) + " on Metis Andromeda. You need about " + metis(need) + "."; $("go").disabled = false; return; }
+    status.textContent = "Estimated fee: " + metis(gas * BigInt(price)) + ". Approve the deployment in your wallet…";
+    const contract = await new ethers.ContractFactory(A.abi, A.bytecode, signer).deploy(...args, { gasLimit: gas * 12n / 10n });
+    status.textContent = "Sent. Transaction: " + contract.deploymentTransaction().hash + ". Waiting for it to confirm…"; await contract.waitForDeployment();
+    status.textContent = "Done. Contract address: " + (await contract.getAddress());
+  } catch (e) { status.textContent = plainError(e); $("go").disabled = false; }
+};
+</script>
+</body>
+</html>
