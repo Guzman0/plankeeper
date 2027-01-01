@@ -263,15 +263,29 @@ function ring(p, text) {
 const alerts = $("alerts"), showAlerts = () => { if (!("Notification" in window)) { alerts.hidden = true; return; } const on = Notification.permission === "granted"; alerts.textContent = on ? "Alerts on while this page is open" : "Turn on alerts"; alerts.disabled = on; };
 alerts.onclick = async () => { const r = await Notification.requestPermission(); showAlerts(); if (r !== "granted") say("Your browser blocked alerts. You can allow them in its site settings."); }; showAlerts();
 
+/* Account */
+let joining = false;
+async function join() {
+  if (joining || busy) return; joining = true; say(Wallet.usesPrivy ? "Opening sign-in…" : "Check your wallet…", true);
+  try { await connect(); say(""); await load(); } catch (e) { say(plainError(e)); }
+  joining = false;
+}
+function openAccount() {
+  $("aAddress").textContent = me; $("aBalance").textContent = "Checking your balance…"; $("aKey").hidden = $("aKeyNote").hidden = !Wallet.embedded(); $("account").showModal();
+  reader.runner.getBalance(me).then(b => { $("aBalance").textContent = Number(ethers.formatEther(b)).toFixed(4) + " METIS on Andromeda" + (b < 10n ** 16n ? ". Add about $1 of METIS to pay network fees." : "."); }).catch(() => { $("aBalance").textContent = "Couldn't check your balance."; });
+}
+$("connect").onclick = () => me ? openAccount() : join(); $("connect2").onclick = join;
+$("aClose").onclick = () => $("account").close(); $("account").onclick = e => { if (e.target === $("account")) $("account").close(); };
+$("aCopy").onclick = async () => { try { await navigator.clipboard.writeText(me); $("aCopy").textContent = "Address copied"; setTimeout(() => { $("aCopy").textContent = "Copy address"; }, 1800); } catch (e) { say(me, true); } };
+$("aKey").onclick = () => { $("account").close(); Wallet.exportKey().catch(e => say(plainError(e))); };
+$("aOut").onclick = async () => { $("aOut").disabled = true; try { await Wallet.signOut(); } catch (e) { /* still forget this browser */ } memory.set("pk-wallet", ""); location.hash = "plan"; location.reload(); };
+if (Wallet.usesPrivy) { $("connect").textContent = "Sign in"; $("connect2").textContent = "Sign in"; document.querySelectorAll(".with-wallet").forEach(n => { n.hidden = true; }); document.querySelectorAll(".with-privy").forEach(n => { n.hidden = false; }); }
+
 /* Start */
-const join = () => connect().then(load).catch(e => say(plainError(e)));
-$("connect").onclick = $("connect2").onclick = join;
 $("nameForm").onsubmit = e => { e.preventDefault(); const n = $("name").value.trim(); if (!n) return; if (new TextEncoder().encode(n).length > 32) return say("That name is too long."); send(c => c.setHandle(n), "Name saved."); };
 if (live) document.querySelectorAll(".contract").forEach(a => { a.href = C.explorer + "/address/" + C.contract; });
-if (window.ethereum) {
-  if (window.ethereum.on) window.ethereum.on("accountsChanged", () => location.reload());
-  // Returning visitors who already approved the site see their record straight away
-  if (memory.get("pk-wallet")) window.ethereum.request({ method: "eth_accounts" }).then(a => { if (a[0]) { me = ethers.getAddress(a[0]); $("connect").textContent = short(me); drawRecord(); drawFloor(); } }).catch(() => {});
-}
+if (window.ethereum && window.ethereum.on && !Wallet.usesPrivy) window.ethereum.on("accountsChanged", () => location.reload());
+// Returning visitors see their record straight away
+if (memory.get("pk-wallet")) Wallet.restore().then(x => { if (x && !me) { me = ethers.getAddress(x); $("connect").textContent = short(me); drawRecord(); drawFloor(); } }).catch(() => {});
 addEventListener("hashchange", route); route(); openCoin(true); if (loaded === false) load();
 setInterval(pulse, 6000); setInterval(() => { if (!busy) load(); }, 90000);

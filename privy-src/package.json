@@ -1,0 +1,8 @@
+{
+  "name": "plankeeper-sign-in",
+  "private": true,
+  "description": "Builds ../privy, the sign-in bundle loaded by the site",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "@privy-io/react-auth": "3.54.0", "react": "^19.0.0", "react-dom": "^19.0.0", "viem": "^2.0.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

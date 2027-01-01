@@ -41,7 +41,7 @@
   </div>
 
   <div data-view="record" hidden>
-    <div id="recordOut" class="panel empty"><h2>Your record starts with one plan</h2><p>Connect your wallet to see your discipline score, your streak and what breaking a plan really cost you.</p><button class="primary" id="connect2">Connect wallet</button></div>
+    <div id="recordOut" class="panel empty"><h2>Your record starts with one plan</h2><p>Join to see your discipline score, your streak and what breaking a plan really cost you.</p><button class="primary" id="connect2">Connect wallet</button></div>
     <div id="recordIn" hidden>
       <div class="panel me-card">
         <div class="dial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle id="ring" cx="60" cy="60" r="52"/></svg><b id="score">–</b></div>
@@ -64,9 +64,10 @@
     <div class="intro"><h1>Start here</h1><p class="lead">Three steps, and about $1 of METIS.</p></div>
     <div class="start">
       <ol>
-        <li><h3>Get a wallet</h3><p>Install <a href="https://metamask.io">MetaMask</a> on your computer or phone. Write your recovery phrase on paper and never share it. PlanKeeper will never ask for it.</p></li>
+        <li class="with-wallet"><h3>Get a wallet</h3><p>Install <a href="https://metamask.io">MetaMask</a> on your computer or phone. Write your recovery phrase on paper and never share it. PlanKeeper will never ask for it.</p></li>
+        <li class="with-privy" hidden><h3>Sign in</h3><p>Use your email, or a wallet you already have. If you don't have a wallet, one is made for you. Press your address at the top to copy it or back it up. Sign-in is run by <a href="https://privy.io">Privy</a>, which handles your login details.</p></li>
         <li><h3>Get about $1 of METIS</h3><p>METIS pays the network fee, which is usually around a cent for each action. Buy it on an exchange, then withdraw it to your wallet address. Check the exchange's minimum withdrawal and fee first.</p></li>
-        <li><h3>Connect and lock a plan</h3><p>Press Connect wallet at the top. PlanKeeper adds the Metis network to your wallet for you. On a phone, <a href="https://metamask.app.link/dapp/plankeeper-metis.netlify.app">open PlanKeeper inside MetaMask</a>.</p></li>
+        <li><h3>Connect and lock a plan</h3><p>Press the button at the top right. PlanKeeper adds the Metis network to your wallet for you. On a phone, <a href="https://metamask.app.link/dapp/plankeeper-metis.netlify.app">open PlanKeeper inside MetaMask</a>.</p></li>
       </ol>
       <div class="note">
         <h3>Choose the right network</h3>
@@ -84,6 +85,12 @@
   <div class="row"><h2 id="dTitle"></h2><button id="dClose">Close</button></div>
   <p id="dReason" class="soft"></p><div id="dChart" class="chart small"></div><p id="dLine"></p><p id="dCost" class="cost"></p>
   <div class="actions"><a id="dPost" class="button primary" target="_blank" rel="noopener">Post on X</a><button id="dCopy">Copy link</button><button id="dSave">Save image</button></div>
+</dialog>
+<dialog id="account" aria-labelledby="aTitle">
+  <div class="row"><h2 id="aTitle">Your account</h2><button id="aClose">Close</button></div>
+  <p class="soft">Your wallet address on Metis Andromeda</p><p id="aAddress" class="address"></p><p id="aBalance"></p>
+  <div class="actions"><button id="aCopy" class="primary">Copy address</button><button id="aKey" hidden>Back up my wallet</button><button id="aOut">Sign out</button></div>
+  <p id="aKeyNote" class="soft" hidden>Backing up shows your private key. Anyone who sees it can take everything in this wallet, so never share it. PlanKeeper never sees it.</p>
 </dialog>
 <script src="ethers.umd.min.js"></script>
 <script src="config.js"></script>

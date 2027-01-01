@@ -28,3 +28,7 @@ An agent that holds traders to their own plan, built on Metis Andromeda.
 ## Run your own copy
 
 Host the folder, open `/deploy.html` with a wallet holding a little METIS on Andromeda, put the new address in `config.js`, and upload again.
+
+## Sign-in
+
+Set `privyAppId` in `config.js` to let people sign in with email or a wallet through Privy. Leave it empty to use browser wallets only. `privy-src/` holds the source; run `npm install --legacy-peer-deps && npm run build` there to rebuild `privy/`.
