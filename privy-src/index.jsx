@@ -38,6 +38,7 @@ function mount(appId) {
   const host = document.createElement("div"); document.body.append(host);
   createRoot(host).render(
     <PrivyProvider appId={appId} config={{
+      loginMethods: ["wallet", "email", "twitter"],
       appearance: { theme: "#0d0f2e", accentColor: "#1fd0ff", walletChainType: "ethereum-only" },
       defaultChain: metis, supportedChains: [metis],
       embeddedWallets: { ethereum: { createOnLogin: "users-without-wallets" } }
