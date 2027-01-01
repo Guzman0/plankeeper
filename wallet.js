@@ -52,12 +52,18 @@ window.plainError = function (e) {
   const all = texts.join(" | ");
   if (/NO_WALLET/.test(all)) return "No wallet found. On a phone, open this page in your wallet app's browser.";
   if (/^(Sign-in is taking|Sign-in didn't work|You're signed in)/.test(texts[0] || "")) return texts[0];
+  if (/NEED_USDC/.test(all)) return "You don't have enough USDC on Metis for this plan.";
+  if (/NEED_METIS/.test(all)) return "Not enough METIS in this wallet for that swap and the network fees after it.";
   if (/SIGN_IN_CLOSED/.test(all)) return "Sign-in was closed before it finished.";
   if (/Failed to fetch dynamically imported module|Importing a module script failed/i.test(all)) return "Sign-in couldn't load. Check your connection and try again.";
   if (codes.includes(4001) || codes.includes("ACTION_REJECTED")) return "You cancelled it in your wallet.";
   if (codes.includes(-32002)) return "Your wallet already has a request open. Open the wallet, finish or reject it, then try again.";
   if (codes.includes("INSUFFICIENT_FUNDS") || /insufficient (funds|balance)|exceeds the balance/i.test(all)) return "Not enough METIS on Andromeda to pay the network fee.";
   if (/Already checked in today/.test(all)) return "You already checked in today.";
+  const vault = [[/Price moved up/, "The price moved up before your plan opened, so nothing was bought. Try again."], [/Vault is full/, "PlanKeeper has reached its limit for money in open plans. Try again when some have closed."],
+    [/Poor swap price|INSUFFICIENT_OUTPUT_AMOUNT/, "The exchange's price is too far from the market price right now, so nothing was traded. Try again in a few minutes."], [/INSUFFICIENT_INPUT|EXCESSIVE_INPUT/, "The price moved while you were swapping. Try again."],
+    [/Price is too old|Bad price/, "The price feed isn't up to date, so the contract won't trade right now."], [/Not at the stop or target/, "The price feed isn't at the stop or target any more."], [/Plan already closed/, "This plan is already closed. Refresh to see the result."]].find(([r]) => r.test(all));
+  if (vault) return vault[1];
   const useful = texts.filter(t => !/could not coalesce|^missing revert data/i.test(t)).sort((a, b) => a.length - b.length)[0];
   return ("Your wallet or Metis returned an error: " + (useful || all || "unknown")).slice(0, 260);
 };

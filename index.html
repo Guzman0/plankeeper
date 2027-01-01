@@ -11,7 +11,7 @@
 <body>
 <header class="top">
   <a class="brand" href="#plan">PlanKeeper</a>
-  <nav aria-label="Main"><a href="#plan">Plan</a><a href="#record">My record<i id="dot" hidden></i></a><a href="#floor">The floor</a><a href="#start">Start here</a></nav>
+  <nav aria-label="Main"><a href="#plan">Plan</a><a href="#money" class="with-vault" hidden>Money plan</a><a href="#record">My record<i id="dot" hidden></i></a><a href="#floor">The floor</a><a href="#start">Start here</a></nav>
   <button id="connect">Connect wallet</button>
 </header>
 <main>
@@ -38,6 +38,37 @@
         <div id="review" aria-live="polite" hidden><p id="verdict" class="verdict"></p><ul id="checks" class="checks"></ul><button type="button" id="lock" class="hold"><span>Hold to lock this plan</span></button></div>
       </div>
     </form>
+  </div>
+
+  <div data-view="money" hidden>
+    <div class="intro"><h1>Lock the money too</h1><p class="lead">Your plan and your USDC go in together. The contract buys METIS now and sells it at your stop or your target.</p></div>
+    <div class="desk even">
+      <form id="mForm" class="panel pad" novalidate>
+        <div id="mTalk" hidden><label>Say it in your own words<textarea id="mText" rows="3" maxlength="600" placeholder="I want to put $5 on METIS. I'm out if it drops 6%, and I'll take profit at 12%."></textarea></label><button type="button" id="mFill">Turn this into a plan</button><p id="mSaid" class="soft" aria-live="polite"></p></div>
+        <div class="levels"><label>Amount (USDC, 1 to 10)<input id="mAmount" inputmode="decimal" autocomplete="off"></label><label>Sell if it falls (%)<input id="mStop" inputmode="decimal" autocomplete="off"></label><label>Sell if it rises (%)<input id="mTarget" inputmode="decimal" autocomplete="off"></label></div>
+        <p id="mSums" class="ratio"></p>
+        <label>Why this trade? It's public, and you'll reread it later.<textarea id="mReason" rows="3" maxlength="280"></textarea></label>
+        <button class="primary" id="mAsk">Ask the agent</button>
+        <div id="mReview" aria-live="polite" hidden><p id="mVerdict" class="verdict"></p><ul id="mChecks" class="checks"></ul><button type="button" id="mLock" class="hold"><span>Hold to lock plan and money</span></button></div>
+      </form>
+      <div>
+        <p class="soft">METIS price from Chainlink</p><p id="mPrice" class="price">…</p>
+        <p id="mWallet" class="soft">Sign in to see your USDC.</p>
+        <form id="mSwap" class="inline" hidden><input id="mSwapAmount" inputmode="decimal" value="5" aria-label="USDC to get"><button>Swap METIS for USDC</button></form>
+        <h2 class="gap small">How your money is handled</h2>
+        <ul class="plain">
+          <li>The contract holds the METIS it buys for you. Nobody else can withdraw it, and nobody can edit your plan.</li>
+          <li>An agent checks about every five minutes and sells when your stop or target is reached. If it's late, anyone can press Sell now. The USDC always goes to you.</li>
+          <li>You can leave early at any time. Your plan is then recorded as broken.</li>
+          <li>Each plan costs about 0.6% in exchange fees, plus the network fee.</li>
+          <li>Your stop isn't a guarantee. If the price falls fast, you can get less than your stop.</li>
+          <li>The contract hasn't been audited. Only use money you can afford to lose.</li>
+        </ul>
+        <p class="soft"><a id="mContract" href="#money">View the contract on the Metis explorer</a></p>
+      </div>
+    </div>
+    <h2 class="gap">Your money plans</h2><p id="mScore" class="soft"></p><dl id="mFacts" class="facts" hidden></dl><div id="mMine" class="cards"></div>
+    <h2 class="gap">Everyone's money plans</h2><div id="mAll" class="floor"></div>
   </div>
 
   <div data-view="record" hidden>
@@ -76,7 +107,7 @@
       </div>
     </div>
     <h2 class="gap">Good to know</h2>
-    <p class="soft">PlanKeeper never touches your money or places trades. Everything you lock is public and permanent. The agent follows fixed rules using Coinbase or Binance prices, checks while this page is open, and doesn't give financial advice. The contract hasn't been audited.</p>
+    <p class="soft"><span class="no-vault">PlanKeeper never touches your money or places trades.</span><span class="with-vault" hidden>Practice plans never touch your money. Money plans hold it in a public contract that only trades by your plan.</span> Everything you lock is public and permanent. The agent follows fixed rules using Coinbase or Binance prices, checks while this page is open, and doesn't give financial advice. The contract hasn't been audited.</p>
     <p class="soft with-privy" hidden>PlanKeeper is part of the Metis Rise program. Metis may check our sign-in records, which can include your email or X account and your wallet address, to confirm that users are real people.</p>
     <p class="soft"><a class="contract" href="#start">View the contract on the Metis explorer</a></p>
   </div>
@@ -100,5 +131,6 @@
 <script src="agent.js"></script>
 <script src="chart.js"></script>
 <script src="app.js"></script>
+<script src="vault.js"></script>
 </body>
 </html>
