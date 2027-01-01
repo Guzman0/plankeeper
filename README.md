@@ -35,7 +35,7 @@ Set `privyAppId` in `config.js` to let people sign in with email or a wallet thr
 
 ## Money plans (not live yet)
 
-`contracts/PlanVault.sol` locks a plan together with 1 to 10 USDC. It buys METIS on Netswap when the plan opens and sells when Chainlink's METIS price reaches the stop or target. It has no owner and no fee, and plans can't be edited. It hasn't been audited.
+`contracts/PlanVault.sol` locks a plan together with 1 to 10 USDC. It buys METIS on Netswap when the plan opens and sells when Chainlink's METIS price reaches the stop or target. It also keeps each trader's check-in notes, one review per closed plan, and a public record (plans kept and broken, streak, best run). It has no owner and no fee, and plans can't be edited. It hasn't been audited.
 
 - `vault.js`: the Money plan page. Hidden until `vault` is set in `config.js`.
 - `agent-src/agent.mjs`: runs every five minutes on Netlify and sells plans that are due. It needs `AGENT_KEY`, the private key of a separate wallet that only holds a little METIS for fees. The contract pays the trader, whoever triggers the sale. After editing it, run `npm install && npm run build` in `agent-src`.

@@ -24,7 +24,7 @@ contract LiveCheck {
         address[] memory path = new address[](2);
         (path[0], path[1]) = (address(metis), address(usdc));
         INetswap(router).swapExactMetisForTokens{value: msg.value}(0, path, address(this), block.timestamp);
-        uint256[6] memory r;
+        uint256[7] memory r;
         r[0] = usdc.balanceOf(address(this));
 
         // Real feed: open, then leave early both ways
@@ -32,6 +32,7 @@ contract LiveCheck {
         r[1] = v.price();
         usdc.approve(address(v), type(uint256).max);
         v.open(1e6, 500, 1000, type(uint256).max, "check");
+        v.checkIn(0, true, "check");
         uint256 before = usdc.balanceOf(address(this));
         v.breakPlan(0, 0);
         r[2] = usdc.balanceOf(address(this)) - before;
@@ -39,6 +40,11 @@ contract LiveCheck {
         before = metis.balanceOf(address(this));
         v.withdrawMetis(1);
         r[3] = metis.balanceOf(address(this)) - before;
+        v.review(0, false, "check");
+        {
+            (uint32 opened, uint32 kept, uint32 broken,,, uint32 checkIns, uint32 reviews) = v.records(address(this));
+            if (opened == 2 && kept == 0 && broken == 2 && checkIns == 1 && reviews == 1) r[6] = 1;
+        }
 
         // Stand-in feed: make the price fall to the stop, then let the sale go through the real exchange
         FakeFeed fake = new FakeFeed(int256(r[1]));

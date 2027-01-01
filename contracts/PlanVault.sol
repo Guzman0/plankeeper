@@ -45,6 +45,29 @@ contract PlanVault {
         string reason;
     }
 
+    struct Note {
+        uint64 time;
+        bool tempted;
+        string text;
+    }
+
+    struct Review {
+        uint64 time;
+        bool again; // would they take this trade again?
+        string lesson;
+    }
+
+    /// @notice A trader's discipline record. Selling at the stop or the target both count as kept.
+    struct Record {
+        uint32 opened;
+        uint32 kept;
+        uint32 broken;
+        uint32 streak;
+        uint32 best;
+        uint32 checkIns;
+        uint32 reviews;
+    }
+
     uint256 public constant MIN_AMOUNT = 1e6;       // 1 USDC
     uint256 public constant MAX_AMOUNT = 10e6;      // 10 USDC
     uint256 public constant MAX_TOTAL = 1_000e6;    // most USDC in open plans at once
@@ -61,12 +84,16 @@ contract PlanVault {
     IFeed public immutable feed;
 
     Plan[] private plans;
+    mapping(uint256 => Note[]) private notes;
+    mapping(uint256 => Review) private reviews;
+    mapping(address => Record) public records;
     uint256 public totalOpen;
     uint256 private unlocked = 1;
 
     event Opened(uint256 indexed id, address indexed trader, uint256 spent, uint256 tokens, uint256 entry, uint256 stop, uint256 target);
     event Closed(uint256 indexed id, address indexed trader, Result result, uint256 exit, uint256 returned, address by);
-    event CheckedIn(uint256 indexed id, address indexed trader, bool tempted);
+    event CheckedIn(uint256 indexed id, address indexed trader, bool tempted, string note);
+    event Reviewed(uint256 indexed id, address indexed trader, bool again, string lesson);
 
     modifier once() {
         require(unlocked == 1, "Busy");
@@ -110,6 +137,7 @@ contract PlanVault {
         p.target = uint64(entry * (10_000 + targetBps) / 10_000);
         p.reason = reason;
         totalOpen += amount;
+        records[msg.sender].opened++;
         emit Opened(id, msg.sender, amount, tokens, entry, p.stop, p.target);
     }
 
@@ -138,16 +166,32 @@ contract PlanVault {
         emit Closed(id, msg.sender, Result.Broken, p.exit, 0, msg.sender);
     }
 
-    /// @notice Once a day while a plan is open.
-    function checkIn(uint256 id, bool tempted) external {
+    /// @notice Once a day while a plan is open, with an optional note on how the trader feels about it.
+    function checkIn(uint256 id, bool tempted, string calldata note) external {
         Plan storage p = _openPlan(id);
         require(p.trader == msg.sender, "Not your plan");
+        require(bytes(note).length <= 140, "Note is too long");
         uint32 day = uint32(block.timestamp / 1 days);
         require(p.lastCheckInDay < day, "Already checked in today");
         p.lastCheckInDay = day;
         p.checkIns++;
         if (tempted) p.tempted++;
-        emit CheckedIn(id, msg.sender, tempted);
+        records[msg.sender].checkIns++;
+        notes[id].push(Note(uint64(block.timestamp), tempted, note));
+        emit CheckedIn(id, msg.sender, tempted, note);
+    }
+
+    /// @notice Once per plan, after it has closed: what the trader learned.
+    function review(uint256 id, bool again, string calldata lesson) external {
+        require(id < plans.length, "No such plan");
+        Plan storage p = plans[id];
+        require(p.trader == msg.sender, "Not your plan");
+        require(p.result != Result.Open, "Plan is still open");
+        require(reviews[id].time == 0, "Already reviewed");
+        require(bytes(lesson).length > 0 && bytes(lesson).length <= 280, "Lesson must be 1-280 bytes");
+        reviews[id] = Review(uint64(block.timestamp), again, lesson);
+        records[msg.sender].reviews++;
+        emit Reviewed(id, msg.sender, again, lesson);
     }
 
     /// @notice Feed price with 8 decimals. Reverts if it's missing or old.
@@ -170,6 +214,19 @@ contract PlanVault {
         for (uint256 i = 0; i < n; i++) page[i] = plans[offset + i];
     }
 
+    function getNotes(uint256 id) external view returns (Note[] memory) {
+        return notes[id];
+    }
+
+    /// @notice Reviews for the same plans as getPlans. `time` is 0 where there isn't one.
+    function getReviews(uint256 offset, uint256 limit) external view returns (Review[] memory page) {
+        require(limit <= MAX_PAGE, "Page too large");
+        uint256 n = offset >= plans.length ? 0 : plans.length - offset;
+        if (n > limit) n = limit;
+        page = new Review[](n);
+        for (uint256 i = 0; i < n; i++) page[i] = reviews[offset + i];
+    }
+
     function _sell(uint256 id, Plan storage p, Result result, uint256 at, uint256 minOut) private {
         uint256 tokens = p.tokens;
         address trader = p.trader;
@@ -185,6 +242,15 @@ contract PlanVault {
         p.exit = uint64(at);
         p.closedAt = uint64(block.timestamp);
         totalOpen -= p.spent;
+        Record storage r = records[p.trader];
+        if (result == Result.Broken) {
+            r.broken++;
+            r.streak = 0;
+        } else {
+            r.kept++;
+            r.streak++;
+            if (r.streak > r.best) r.best = r.streak;
+        }
     }
 
     function _swap(IERC20 from, IERC20 to, uint256 amount, uint256 minOut) private returns (uint256 got) {

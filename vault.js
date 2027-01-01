@@ -1,7 +1,7 @@
 // Money plans: the plan and the USDC for it are locked together in PlanVault. Hidden until config.js has its address.
 (() => {
   if (!ethers.isAddress(C.vault)) return;
-  const VAULT = ["function open(uint256,uint256,uint256,uint256,string) returns (uint256)", "function settle(uint256)", "function breakPlan(uint256,uint256)", "function withdrawMetis(uint256)", "function checkIn(uint256,bool)",
+  const VAULT = ["function open(uint256,uint256,uint256,uint256,string) returns (uint256)", "function settle(uint256)", "function breakPlan(uint256,uint256)", "function withdrawMetis(uint256)", "function checkIn(uint256,bool,string)", "function review(uint256,bool,string)", "function getNotes(uint256) view returns (tuple(uint64 time,bool tempted,string text)[])", "function getReviews(uint256,uint256) view returns (tuple(uint64 time,bool again,string lesson)[])", "function records(address) view returns (uint32 opened,uint32 kept,uint32 broken,uint32 streak,uint32 best,uint32 checkIns,uint32 reviews)",
     "function price() view returns (uint256)", "function planCount() view returns (uint256)", "function totalOpen() view returns (uint256)",
     "function getPlans(uint256,uint256) view returns (tuple(address trader,uint64 openedAt,uint32 checkIns,uint128 tokens,uint64 spent,uint64 returned,uint64 entry,uint64 stop,uint64 target,uint64 exit,uint64 closedAt,uint32 lastCheckInDay,uint32 tempted,uint8 result,string reason)[])",
     "error Error(string)"];
@@ -10,7 +10,7 @@
   const rpc = reader.runner, vault = new ethers.Contract(C.vault, VAULT, rpc), usdc = new ethers.Contract(C.usdc, TOKEN, rpc), router = new ethers.Contract(C.router, ROUTER, rpc);
   const price3 = n => "$" + n.toFixed(n < 10 ? 3 : 2), coins = n => n.toLocaleString("en-US", { maximumFractionDigits: 3 }) + " METIS", RESULTS = ["open", "target", "stop", "broken"];
   const number = id => { const n = Number($(id).value.replace(/[$%,\s]/g, "")); return n > 0 ? n : NaN; };
-  let now = null, list = [], balance = null, draft = null;
+  let now = null, list = [], balance = null, draft = null, record = null; const notes = new Map(), bytes = t => new TextEncoder().encode(t).length, day = t => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
   document.querySelectorAll(".with-vault").forEach(n => { n.hidden = false; }); document.querySelectorAll(".no-vault").forEach(n => { n.hidden = true; });
   $("mContract").href = C.explorer + "/address/" + C.vault;
@@ -27,31 +27,51 @@
 
   async function refresh() {
     try {
-      const [p, total, bal] = await Promise.all([vault.price().catch(() => null), vault.planCount(), me ? usdc.balanceOf(me) : null]);
+      const who = me, [p, total, bal, rec] = await Promise.all([vault.price().catch(() => null), vault.planCount(), who ? usdc.balanceOf(who) : null, who ? vault.records(who) : null]);
       now = p === null ? null : Number(p) / 1e8; balance = bal === null ? null : Number(bal) / 1e6;
-      const all = []; for (let o = 0; o < Number(total); o += 50) (await vault.getPlans(o, 50)).forEach((x, i) => all.push({ id: o + i, trader: x.trader, openedAt: Number(x.openedAt), checkIns: Number(x.checkIns), tokens: Number(ethers.formatEther(x.tokens)), raw: x.tokens, spent: Number(x.spent) / 1e6, returned: Number(x.returned) / 1e6,
-        entry: Number(x.entry) / 1e8, stop: Number(x.stop) / 1e8, target: Number(x.target) / 1e8, exit: Number(x.exit) / 1e8, lastDay: Number(x.lastCheckInDay), tempted: Number(x.tempted), result: RESULTS[Number(x.result)], reason: x.reason }));
+      record = rec && { kept: Number(rec.kept), broken: Number(rec.broken), streak: Number(rec.streak), best: Number(rec.best), checkIns: Number(rec.checkIns), reviews: Number(rec.reviews) };
+      const all = []; for (let o = 0; o < Number(total); o += 50) { const [page, said] = await Promise.all([vault.getPlans(o, 50), vault.getReviews(o, 50)]); page.forEach((x, i) => all.push({ review: said[i] && said[i].time ? { again: said[i].again, lesson: said[i].lesson } : null, id: o + i, trader: x.trader, openedAt: Number(x.openedAt), checkIns: Number(x.checkIns), tokens: Number(ethers.formatEther(x.tokens)), raw: x.tokens, spent: Number(x.spent) / 1e6, returned: Number(x.returned) / 1e6,
+        entry: Number(x.entry) / 1e8, stop: Number(x.stop) / 1e8, target: Number(x.target) / 1e8, exit: Number(x.exit) / 1e8, lastDay: Number(x.lastCheckInDay), tempted: Number(x.tempted), result: RESULTS[Number(x.result)], reason: x.reason })); }
+      // Notes are only read again when a plan has a new check-in
+      await Promise.all(all.filter(x => x.trader === who && x.checkIns && (notes.get(x.id) || []).length < x.checkIns).map(async x => { notes.set(x.id, (await vault.getNotes(x.id)).map(n => ({ time: Number(n.time), tempted: n.tempted, text: n.text }))); }));
       list = all; draw();
     } catch (e) { if (!list.length) $("mAll").replaceChildren(el("p", "soft", "Couldn't load the money plans. Refresh to try again.")); }
   }
 
   const due = p => now !== null && p.result === "open" && (now <= p.stop || now >= p.target);
   const outcome = p => p.result === "broken" ? (p.returned ? "Broken: left early with " + usd(p.returned) : "Broken: took the METIS out") : (p.result === "target" ? "Kept: sold at the target for " : "Kept: sold at the stop for ") + usd(p.returned);
+  const typing = () => { const a = document.activeElement; return $("mMine").contains(a) && /INPUT|TEXTAREA/.test(a.tagName) || [...$("mMine").querySelectorAll("input:not([type=radio]), textarea")].some(x => x.value); };
+  function diary(p) {
+    const all = (notes.get(p.id) || []).filter(n => n.text || n.tempted); if (!all.length) return null;
+    return el("ul", "diary", ...all.map(n => el("li", "", el("b", "", day(n.time) + (n.tempted ? ", tempted" : "")), n.text ? el("span", "", n.text) : null)));
+  }
+  function reviewForm(p) {
+    const text = el("textarea"), f = el("form", "review", el("label", "", "What did this plan teach you? It's public.", text)), acts = el("div", "actions"); text.rows = 2; text.maxLength = 280;
+    const save = async again => { const t = text.value.trim(); if (!t) return say("Write down one thing you learned."); if (bytes(t) > 280) return say("Your review is too long.");
+      if (await act(run => run("Approve saving your review…", () => roomy(mine(), "review", p.id, again, t)), () => "Review saved to your record.")) { text.value = ""; draw(); } };
+    for (const [t, again] of [["I'd take it again", true], ["I wouldn't take it again", false]]) { const b = el("button", "", t); b.type = "button"; b.onclick = () => save(again); acts.append(b); }
+    f.onsubmit = e => e.preventDefault(); f.append(acts); return f;
+  }
   function moneyCard(p) {
     const c = el("article", "card", el("div", "row", el("h3", "", usd(p.spent) + " on METIS"), el("span", "soft", ago(p.openedAt))), el("p", "soft", "“" + p.reason + "”")), s = gauge(p, p.result === "open" ? now : p.exit);
     c.append(s.g, el("div", "ends", el("span", "", "Stop " + price3(p.stop)), el("span", "", "Bought at " + price3(p.entry)), el("span", "", "Target " + price3(p.target))));
-    if (p.result !== "open") { c.append(el("p", p.result === "broken" ? "down" : "up", outcome(p) + (p.returned ? " from " + usd(p.spent) : ""))); return c; }
+    if (p.result !== "open") { c.append(el("p", p.result === "broken" ? "down" : "up", outcome(p) + (p.returned ? " from " + usd(p.spent) : ""))); const d = diary(p); if (d) c.append(d);
+      c.append(p.review ? el("p", "", "You learned: “" + p.review.lesson + "” " + (p.review.again ? "You'd take it again." : "You wouldn't take it again.")) : reviewForm(p)); return c; }
     const hit = due(p), worth = now === null ? null : p.tokens * now;
     c.append(el("p", hit ? "agentline alert" : "agentline", now === null ? "The price feed isn't up to date. Your METIS is safe in the contract." : hit ? "The price is at your " + (now <= p.stop ? "stop" : "target") + ". The agent will sell this shortly, or you can do it now." : "Holding " + coins(p.tokens) + ", worth about " + usd(worth) + ". Leave the plan alone."));
     const acts = el("div", "actions"), button = (t, f, cls) => { const b = el("button", cls || "", t); b.type = "button"; b.onclick = f; acts.append(b); return b; };
     if (hit) button("Sell now", () => sellNow(p), "primary");
-    else if (p.lastDay < today()) { button("Still on plan", () => act(run => run("Check your wallet…", () => roomy(mine(), "checkIn", p.id, false)), () => "Checked in. Keep going.")); button("Tempted to break it", () => act(run => run("Check your wallet…", () => roomy(mine(), "checkIn", p.id, true)), () => "Logged. Read your reason again before you touch anything.")); }
+    else if (p.lastDay < today()) {
+      const note = el("input"); note.maxLength = 140; note.placeholder = "How do you feel about it today? (optional)"; note.setAttribute("aria-label", "Public note for today"); c.append(note);
+      const check = async (tempted, done) => { const t = note.value.trim(); if (bytes(t) > 140) return say("Your note is too long."); if (await act(run => run("Check your wallet…", () => roomy(mine(), "checkIn", p.id, tempted, t)), () => done)) { note.value = ""; draw(); } };
+      button("Still on plan", () => check(false, "Checked in. Keep going.")); button("Tempted to break it", () => check(true, "Logged. Read your reason again before you touch anything."));
+    }
     else acts.append(el("span", "soft", "Checked in today. Come back tomorrow."));
     const more = el("details", "", el("summary", "", "Leave this plan early")), out = el("div", "actions");
     const leave = el("button", "", "Sell now and break the plan"), take = el("button", "", "Take the METIS and break the plan"); leave.type = take.type = "button";
     leave.onclick = () => breakIt(p); take.onclick = () => act(run => run("Approve taking your METIS out…", () => roomy(mine(), "withdrawMetis", p.id)), () => coins(p.tokens) + " sent to your wallet. This plan is recorded as broken.");
     out.append(leave, take); more.append(el("p", "soft", "Your public record will show this plan as broken, and that can't be undone. Use the second button if the exchange isn't working."), out);
-    c.append(acts, more); return c;
+    c.append(acts); const d = diary(p); if (d) c.append(d); c.append(more); return c;
   }
   const sellNow = p => act(run => run("Approve the sale…", () => roomy(mine(), "settle", p.id)), () => "Sold. The USDC went to the trader's wallet.");
   const breakIt = p => act(async run => {
@@ -63,12 +83,13 @@
     $("mPrice").textContent = now === null ? "Not available" : price3(now); sums();
     $("mWallet").textContent = !me ? "Sign in to see your USDC." : balance === null ? "" : "You have " + usd(balance) + " of USDC on Metis." + (balance < 1 ? " You need at least $1 to lock a money plan. You can swap some of your METIS for it here, but keep a little METIS for fees." : "");
     $("mSwap").hidden = !me || balance === null || balance >= 1;
-    const own = list.filter(p => p.trader === me).sort((a, b) => (b.result === "open") - (a.result === "open") || b.id - a.id), closed = own.filter(p => p.result !== "open"), kept = closed.filter(p => p.result !== "broken").length;
-    $("mScore").textContent = closed.length ? "You kept " + kept + " of " + closed.length + " closed." : own.length ? "" : me ? "None yet. Your first one shows up here." : "Sign in to see yours.";
-    if (!$("mMine").querySelector("details[open]")) $("mMine").replaceChildren(...own.map(moneyCard));
+    const own = list.filter(p => p.trader === me).sort((a, b) => (b.result === "open") - (a.result === "open") || b.id - a.id), closed = record ? record.kept + record.broken : 0;
+    $("mScore").textContent = !me ? "Sign in to see yours." : !own.length ? "None yet. Your first one shows up here." : closed ? "You kept " + record.kept + " of " + closed + " closed plan" + (closed > 1 ? "s" : "") + ". Metis keeps this record, and nobody can edit it." : "Close your first plan to start your record.";
+    $("mFacts").hidden = !record || !own.length; if (record) $("mFacts").replaceChildren(...[["Kept in a row", record.streak], ["Best run", record.best], ["Check-ins", record.checkIns], ["Reviews", record.reviews]].map(([k, v]) => el("div", "", el("dt", "", k), el("dd", "", String(v)))));
+    if (!$("mMine").querySelector("details[open]") && !typing()) $("mMine").replaceChildren(...own.map(moneyCard));
     const others = list.slice().reverse().slice(0, 30);
     $("mAll").replaceChildren(...(others.length ? others.map(p => {
-      const t = el("div", "ticket", el("div", "row", el("b", "", usd(p.spent) + " on METIS"), el("span", p.result === "open" ? "soft" : p.result === "broken" ? "down" : "up", p.result === "open" ? ago(p.openedAt) : p.result === "broken" ? "Broken" : "Kept")), gauge(p, p.result === "open" ? now : p.exit).g, el("div", "row soft", el("span", "", p.trader === me ? "You" : short(p.trader)), el("span", "", p.result === "open" ? "" : p.returned ? "Got back " + usd(p.returned) : "Took METIS")));
+      const t = el("div", "ticket", el("div", "row", el("b", "", usd(p.spent) + " on METIS"), el("span", p.result === "open" ? "soft" : p.result === "broken" ? "down" : "up", p.result === "open" ? ago(p.openedAt) : p.result === "broken" ? "Broken" : "Kept")), gauge(p, p.result === "open" ? now : p.exit).g, el("div", "row soft", el("span", "", p.trader === me ? "You" : short(p.trader)), el("span", "", p.result === "open" ? "" : p.returned ? "Got back " + usd(p.returned) : "Took METIS")), p.review ? el("p", "soft lesson", "Learned: “" + p.review.lesson + "”") : null);
       if (due(p) && p.trader !== me) { const b = el("button", "", "Sell now for them"); b.type = "button"; b.onclick = () => sellNow(p); t.append(el("div", "actions", b)); } return t;
     }) : [el("p", "soft", "No money plans yet.")]));
   }
