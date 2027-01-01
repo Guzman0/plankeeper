@@ -143,7 +143,7 @@ function gauge(p, at) {
   const put = v => { pin.hidden = false; pin.style.left = Math.max(0, Math.min(100, (v - p.stop) / (p.target - p.stop) * 100)) + "%"; }; if (at) put(at); return { g, put };
 }
 // Speak to the owner as "you" and about anyone else as "they"
-const voice = (p, t) => p.trader === me ? t : t.replace(/\bYour\b/g, "Their").replace(/\byour\b/g, "their").replace(/\bYou\b/g, "They").replace(/\byou\b/g, "they");
+const voice = (p, t) => p.trader === me ? t : t.replace(/against you\b/g, "against them").replace(/\bYour\b/g, "Their").replace(/\byour\b/g, "their").replace(/\bYou\b/g, "They").replace(/\byou\b/g, "they");
 const title = p => Agent.COINS[p.asset] + (p.long ? " long" : " short");
 const ago = t => { const h = (Date.now() / 1000 - t) / 3600; return h < 1 ? "just now" : h < 24 ? Math.floor(h) + "h ago" : Math.floor(h / 24) + "d ago"; };
 
