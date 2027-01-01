@@ -11,29 +11,47 @@ window.Agent = (() => {
     (await get(BN + "klines?symbol=" + COINS[i] + "USDT&interval=" + SPANS[g] + "&limit=300")).map(k => [k[0] / 1000, +k[3], +k[2], +k[1], +k[4]]).reverse());
   const pct = x => (x * 100).toFixed(1) + "%";
 
-  // Returns questions to answer before locking. `past` is this trader's closed plans.
+  // Run every check on a new plan. `past` is this trader's closed plans, oldest first.
   async function review(p, past, openCount) {
-    const out = [], risk = Math.abs(p.entry - p.stop), reward = Math.abs(p.target - p.entry), ratio = reward / risk;
+    const risk = Math.abs(p.entry - p.stop), reward = Math.abs(p.target - p.entry), ratio = reward / risk, coin = COINS[p.asset];
     const [now, daily] = await Promise.all([price(p.asset), candles(p.asset, 86400)]);
-    const done = daily.slice(1, 21);
-    const range = done.slice(0, 14).reduce((s, c) => s + (c[2] - c[1]), 0) / 14;
-    const avg = done.reduce((s, c) => s + c[4], 0) / done.length;
-    if (ratio < 1.5) out.push(`You're risking ${pct(risk / p.entry)} to make ${pct(reward / p.entry)}. At that ratio you need to be right about ${Math.ceil(100 / (1 + ratio))}% of the time just to break even. Is that realistic?`);
-    if (risk < range * 0.5) out.push(`${COINS[p.asset]} has moved about ${pct(range / now)} a day lately, and your stop is only ${pct(risk / p.entry)} away. Normal noise could take you out. Does it need more room?`);
-    if (reward > range * 10) out.push(`Your target is about ${Math.round(reward / range)} average days of movement away. How long are you prepared to hold?`);
-    if (p.long && now < avg) out.push("You're going long while the price is below its 20-day average. What tells you the trend is turning?");
-    if (!p.long && now > avg) out.push("You're going short while the price is above its 20-day average. What tells you the trend is turning?");
-    if (Math.abs(p.entry - now) / now > 0.03) out.push(`Your entry is ${pct(Math.abs(p.entry - now) / now)} away from the current price. Are you waiting for it, or was that a typo?`);
-    if (p.reason.trim().split(/\s+/).length < 6) out.push("Your reason is very short. What would prove you wrong?");
-    const broken = past.slice(-5).filter(x => !judge(x).kept).length;
-    if (broken >= 2) out.push(`You broke ${broken} of your last ${Math.min(5, past.length)} plans. What will be different this time?`);
-    if (openCount >= 3) out.push(`You already have ${openCount} open plans. Can you follow another one properly?`);
-    return { questions: out, ratio, now };
+    const done = daily.slice(1, 21), range = done.slice(0, 14).reduce((s, c) => s + (c[2] - c[1]), 0) / 14;
+    const avg = done.reduce((s, c) => s + c[4], 0) / done.length, away = Math.abs(p.entry - now) / now, withTrend = p.long === now >= avg;
+    const recent = past.slice(-5), broken = recent.filter(x => !judge(x).kept).length, checks = [];
+    const check = (name, ok, good, ask) => checks.push({ name, ok, text: ok ? good : ask });
+    check("Reward against risk", ratio >= 1.5, `You stand to make ${ratio.toFixed(1)} times what you risk.`,
+      `You're risking ${pct(risk / p.entry)} to make ${pct(reward / p.entry)}. You'd need to be right about ${Math.ceil(100 / (1 + ratio))}% of the time just to break even. Is that realistic?`);
+    check("Room to breathe", risk >= range * 0.5, `Your stop is ${pct(risk / p.entry)} away. ${coin} moves about ${pct(range / now)} a day.`,
+      `${coin} has moved about ${pct(range / now)} a day lately, and your stop is only ${pct(risk / p.entry)} away. Normal noise could take you out. Does it need more room?`);
+    check("Reachable target", reward <= range * 10, `Your target is about ${Math.max(1, Math.round(reward / range))} average day${Math.round(reward / range) > 1 ? "s" : ""} of movement away.`,
+      `Your target is about ${Math.round(reward / range)} average days of movement away. How long are you prepared to hold?`);
+    check("Direction", withTrend, `You're trading with the 20-day average.`,
+      `You're going ${p.long ? "long while the price is below" : "short while the price is above"} its 20-day average. What tells you the trend is turning?`);
+    check("Entry", away <= 0.03, `Your entry is close to the current price.`, `Your entry is ${pct(away)} from the current price. Are you waiting for it, or was that a slip?`);
+    check("Your reason", p.reason.trim().split(/\s+/).length >= 6, "You've written down why.", "Your reason is very short. What would prove you wrong?");
+    if (past.length) check("Your record", broken < 2, `You kept ${recent.length - broken} of your last ${recent.length}.`, `You broke ${broken} of your last ${recent.length} plans. What will be different this time?`);
+    if (openCount >= 3) check("Open plans", false, "", `You already have ${openCount} open plans. Can you follow another one properly?`);
+    return { checks, ratio, now };
   }
+
+  const span = p => { const h = (Date.now() / 1000 - p.openedAt) / 3600; return h < 290 ? 3600 : h < 1700 ? 21600 : 86400; };
+
+  // If the plan had been left alone, what would it have done? null means it's still undecided.
+  async function leftAlone(p) {
+    const seen = (await candles(p.asset, span(p))).filter(c => c[0] >= p.openedAt).sort((a, b) => a[0] - b[0]);
+    for (const [, low, high] of seen) {
+      const stop = p.long ? low <= p.stop : high >= p.stop, target = p.long ? high >= p.target : low <= p.target;
+      if (stop && target) return { unclear: true };
+      if (stop || target) return { target, multiple: target ? Math.abs(p.target - p.entry) / Math.abs(p.entry - p.stop) : -1 };
+    }
+    return null;
+  }
+  // Result of a closed plan, as a multiple of what was risked
+  const multiple = p => (p.exit - p.entry) * (p.long ? 1 : -1) / Math.abs(p.entry - p.stop);
 
   // What has the market done since the plan was locked?
   async function watch(p) {
-    const hours = (Date.now() / 1000 - p.openedAt) / 3600, g = hours < 290 ? 3600 : hours < 1700 ? 21600 : 86400;
+    const g = span(p);
     const [now, all] = await Promise.all([price(p.asset), candles(p.asset, g)]);
     const seen = all.filter(c => c[0] >= p.openedAt).sort((a, b) => a[0] - b[0]);
     for (const [t, low, high] of seen.concat([[Date.now() / 1000, now, now]])) {
@@ -55,5 +73,5 @@ window.Agent = (() => {
     if ((p.exit - p.stop) * s <= tol) return { kept: true, text: "Kept: got out at the stop" };
     return { kept: false, text: "Broken: closed before the stop or target" };
   }
-  return { COINS, price, review, watch, judge };
+  return { COINS, price, candles, review, watch, judge, leftAlone, multiple, span };
 })();

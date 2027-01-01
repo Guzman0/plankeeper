@@ -4,53 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PlanKeeper</title>
-<meta name="description" content="The agent that holds you to your trade plan. Recorded on Metis.">
+<meta name="description" content="Draw your trade, lock it on Metis, and see if you can keep it.">
+<meta name="theme-color" content="#11123a">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header class="top">
+  <a class="brand" href="#plan">PlanKeeper</a>
+  <nav aria-label="Main"><a href="#plan">Plan</a><a href="#record">My record<i id="dot" hidden></i></a><a href="#floor">The floor</a><a href="#start">Start here</a></nav>
+  <button id="connect">Connect wallet</button>
+</header>
 <main>
-  <header><span class="brand">PlanKeeper</span><button id="connect">Connect wallet</button></header>
-  <h1>Make the plan. Then keep it.</h1>
-  <p class="lead">Lock your entry, stop and target on Metis before you trade. The agent questions the plan, watches the price and keeps an honest record of whether you stuck to it. <a href="#start">New to Metis? Start here.</a></p>
-  <p id="status" role="status"></p>
-
-  <div class="desk">
-    <form id="plan" aria-label="New plan">
-      <h2>New plan</h2>
-      <div class="pair">
-        <label>Coin<select id="asset"><option value="0">BTC</option><option value="1">ETH</option><option value="2">SOL</option></select></label>
-        <label>Direction<select id="side"><option value="long">Long</option><option value="short">Short</option></select></label>
+  <div data-view="plan">
+    <div class="intro"><h1>Make the plan. Then keep it.</h1><p class="lead">Draw your trade on the live chart, answer the agent, and lock it on Metis. After that, even you can't change it.</p></div>
+    <form id="plan" class="desk" novalidate>
+      <div class="panel chartbox">
+        <div class="tools"><fieldset class="seg" id="coins"><legend class="sr">Coin</legend><label><input type="radio" name="coin" value="0" checked><span>BTC</span></label><label><input type="radio" name="coin" value="1"><span>ETH</span></label><label><input type="radio" name="coin" value="2"><span>SOL</span></label></fieldset><output id="price" class="price">…</output><fieldset class="seg" id="spans"><legend class="sr">Candle length</legend><label><input type="radio" name="span" value="3600" checked><span>1h</span></label><label><input type="radio" name="span" value="21600"><span>6h</span></label><label><input type="radio" name="span" value="86400"><span>1d</span></label></fieldset></div>
+        <div id="chart" class="chart"></div>
+        <p id="chartNote" class="soft">Loading the chart…</p>
+        <div id="seal" class="seal" hidden>
+          <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><path d="M38 61l15 15 30-32"/></svg>
+          <h2>Locked</h2><p id="sealText"></p><p class="soft">It's on Metis now. Your only job is to follow it.</p>
+          <div class="actions"><a class="button primary" id="sealView" href="#">See it and share it</a><button type="button" id="sealClose">Plan another</button></div>
+        </div>
       </div>
-      <label>Entry price ($)<input id="entry" inputmode="decimal" autocomplete="off" required></label>
-      <div class="pair">
-        <label>Stop ($)<input id="stop" inputmode="decimal" autocomplete="off" required></label>
-        <label>Target ($)<input id="target" inputmode="decimal" autocomplete="off" required></label>
+      <div class="side">
+        <fieldset class="seg" id="sides"><legend class="sr">Direction</legend><label><input type="radio" name="side" value="long" checked><span>Long</span></label><label><input type="radio" name="side" value="short"><span>Short</span></label></fieldset>
+        <div class="levels"><label>Entry ($)<input id="entry" inputmode="decimal" autocomplete="off"></label><label>Stop ($)<input id="stop" inputmode="decimal" autocomplete="off"></label><label>Target ($)<input id="target" inputmode="decimal" autocomplete="off"></label></div>
+        <p id="ratio" class="ratio"></p>
+        <label>Why this trade? It's public, and you'll reread it later.<textarea id="reason" rows="3" maxlength="280"></textarea></label>
+        <p class="soft count"><span id="count">280</span> left</p>
+        <button class="primary" id="ask">Ask the agent</button>
+        <div id="review" aria-live="polite" hidden><p id="verdict" class="verdict"></p><ul id="checks" class="checks"></ul><button type="button" id="lock" class="hold"><span>Hold to lock this plan</span></button></div>
       </div>
-      <label>Why this trade? (public)<textarea id="reason" rows="3" maxlength="280" required></textarea></label>
-      <button class="primary" id="ask">Ask the agent</button>
     </form>
-    <div class="view">
-      <div class="view-head"><h3 id="viewTitle">Example plan</h3><span class="soft" id="viewNow">Loading price…</span></div>
-      <div class="scale" id="scale" aria-hidden="true"></div>
-      <div id="review" class="agent" aria-live="polite" hidden></div>
+  </div>
+
+  <div data-view="record" hidden>
+    <div id="recordOut" class="panel empty"><h2>Your record starts with one plan</h2><p>Connect your wallet to see your discipline score, your streak and what breaking a plan really cost you.</p><button class="primary" id="connect2">Connect wallet</button></div>
+    <div id="recordIn" hidden>
+      <div class="panel me-card">
+        <div class="dial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle id="ring" cx="60" cy="60" r="52"/></svg><b id="score">–</b></div>
+        <div><h2 id="who"></h2><p id="scoreNote" class="soft"></p><dl id="facts" class="facts"></dl></div>
+        <form id="nameForm" class="inline"><input id="name" maxlength="32" aria-label="Public name" placeholder="@yourhandle"><button>Save name</button></form>
+      </div>
+      <h2 class="gap">Milestones</h2><p class="soft">You earn these by keeping plans, not by trading more.</p><ul id="goals" class="goals"></ul>
+      <div class="row gap"><h2>Your plans</h2><button id="alerts">Turn on alerts</button></div><p id="due" class="due"></p><div id="mine" class="cards"></div>
     </div>
   </div>
 
-  <section>
-    <h2>Your plans</h2>
-    <div id="mine" class="soft">Connect your wallet to see your plans.</div>
-  </section>
+  <div data-view="floor" hidden>
+    <div class="intro"><h1>The floor</h1><p id="totals" class="lead">Loading…</p></div>
+    <fieldset class="seg" id="filters"><legend class="sr">Show</legend><label><input type="radio" name="filter" value="open" checked><span>Open plans</span></label><label><input type="radio" name="filter" value="closed"><span>Closed plans</span></label></fieldset>
+    <div id="floorList" class="floor">Loading…</div>
+    <h2 class="gap">Who keeps their word</h2><p class="soft">Ranked by plans kept. Exit prices are reported by each trader.</p><div id="board"></div>
+  </div>
 
-  <section>
-    <h2>Who keeps their word</h2>
-    <p class="soft">Traders ranked by closed plans they followed. Exit prices are reported by each trader.</p>
-    <div id="board" class="soft">Loading…</div>
-    <p class="soft" style="margin-top:28px">Add a name so people recognise you here. It's public, and your X handle works well.</p>
-    <form id="nameForm" class="inline"><input id="name" maxlength="32" aria-label="Public name" placeholder="@yourhandle"><button>Save name</button></form>
-  </section>
-
-  <section id="start">
-    <h2>New to Metis? Start here</h2>
+  <div data-view="start" hidden>
+    <div class="intro"><h1>Start here</h1><p class="lead">Three steps, and about $1 of METIS.</p></div>
     <div class="start">
       <ol>
         <li><h3>Get a wallet</h3><p>Install <a href="https://metamask.io">MetaMask</a> on your computer or phone. Write your recovery phrase on paper and never share it. PlanKeeper will never ask for it.</p></li>
@@ -63,147 +74,23 @@
         <p>METIS sent on Ethereum (ERC-20) won't pay fees here. To move it across, use the <a href="https://bridge.metis.io">official Metis bridge</a>. Ethereum's own fee can cost more than the METIS you need.</p>
       </div>
     </div>
-  </section>
-
-  <section>
-    <h2>Good to know</h2>
+    <h2 class="gap">Good to know</h2>
     <p class="soft">PlanKeeper never touches your money or places trades. Everything you lock is public and permanent. The agent follows fixed rules using Coinbase or Binance prices, checks while this page is open, and doesn't give financial advice. The contract hasn't been audited.</p>
-    <p class="soft" id="contract"></p>
-  </section>
+    <p class="soft"><a class="contract" href="#start">View the contract on the Metis explorer</a></p>
+  </div>
 </main>
+<p id="status" class="toast" role="status"></p>
+<dialog id="detail" aria-labelledby="dTitle">
+  <div class="row"><h2 id="dTitle"></h2><button id="dClose">Close</button></div>
+  <p id="dReason" class="soft"></p><div id="dChart" class="chart small"></div><p id="dLine"></p><p id="dCost" class="cost"></p>
+  <div class="actions"><a id="dPost" class="button primary" target="_blank" rel="noopener">Post on X</a><button id="dCopy">Copy link</button><button id="dSave">Save image</button></div>
+</dialog>
 <script src="ethers.umd.min.js"></script>
 <script src="config.js"></script>
 <script src="wallet.js"></script>
 <script src="artifact.js"></script>
 <script src="agent.js"></script>
-<script>
-const C = window.DAPP, $ = id => document.getElementById(id), live = ethers.isAddress(C.contract);
-const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
-const reader = live ? new ethers.Contract(C.contract, ARTIFACT.abi, new ethers.JsonRpcProvider(C.rpc, C.chainId, { staticNetwork: true })) : null;
-const usd = n => "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
-const units = n => BigInt(Math.round(n * 1e6));
-let me = null, signer = null, busy = false, plans = [];
-const say = t => { $("status").textContent = t; };
-const num = id => { const n = Number($(id).value.replace(/[$,\s]/g, "")); return n > 0 && n < 1e9 ? n : NaN; };
-
-async function connect() {
-  signer = await connectWallet(); me = await signer.getAddress();
-  $("connect").textContent = me.slice(0, 6) + "…" + me.slice(-4);
-  if (live) reader.runner.getBalance(me).then(b => { if (b < 10n ** 16n && !busy) say("This wallet has " + Number(ethers.formatEther(b)).toFixed(4) + " METIS on Andromeda, which may not cover the fee. The guide below shows how to get some."); }).catch(() => {});
-}
-async function send(action, done) {
-  if (busy) return false;
-  if (!live) { say("Not launched yet."); return false; }
-  busy = true; let ok = false;
-  try {
-    say("Check your wallet…"); await connect();
-    const tx = await action(new ethers.Contract(C.contract, ARTIFACT.abi, signer));
-    say("Sent. Waiting for Metis to confirm…"); await tx.wait(); say(done); ok = true;
-  } catch (e) { say(plainError(e)); }
-  busy = false; await load(); return ok;
-}
-
-async function load() {
-  if (!live) { $("board").textContent = "Opens at launch."; return; }
-  try {
-    const total = Number(await reader.planCount()), all = [];
-    for (let o = 0; o < total; o += 50) {
-      const [page, handles] = await reader.getPlans(o, 50);
-      page.forEach((p, i) => all.push({ id: o + i, trader: p.trader, name: handles[i], asset: Number(p.asset), long: p.long,
-        openedAt: Number(p.openedAt), closedAt: Number(p.closedAt), entry: Number(p.entry) / 1e6, stop: Number(p.stop) / 1e6,
-        target: Number(p.target) / 1e6, exit: Number(p.exit) / 1e6, checkIns: Number(p.checkIns), lastDay: Number(p.lastCheckInDay),
-        tempted: Number(p.tempted), reason: p.reason }));
-    }
-    plans = all; drawBoard(); drawMine();
-  } catch (e) { $("board").textContent = "Couldn't load the record. Refresh to try again."; }
-}
-
-function drawBoard() {
-  const by = {};
-  plans.forEach(p => { const t = by[p.trader] ||= { name: p.name || p.trader.slice(0, 6) + "…" + p.trader.slice(-4), trader: p.trader, kept: 0, closed: 0, open: 0 };
-    if (p.closedAt) { t.closed++; if (Agent.judge(p).kept) t.kept++; } else t.open++; });
-  const rows = Object.values(by).sort((a, b) => b.kept - a.kept || a.closed - b.closed);
-  if (!rows.length) { $("board").textContent = "No plans yet. Yours could be first."; return; }
-  const t = el("table"), h = el("tr"); ["Trader", "Kept", "Closed", "Open"].forEach(x => h.append(el("th", x))); t.append(h);
-  rows.slice(0, 100).forEach((r, i) => { const tr = el("tr", null, r.trader === me ? "me" : ""); tr.append(el("td", (i + 1) + ". " + r.name), el("td", r.kept), el("td", r.closed), el("td", r.open)); t.append(tr); });
-  $("board").replaceChildren(t);
-}
-
-function drawMine() {
-  const box = $("mine"); if (!me) return;
-  const list = plans.filter(p => p.trader === me).sort((a, b) => !!a.closedAt - !!b.closedAt || b.id - a.id);
-  box.replaceChildren(); if (!list.length) { box.textContent = "You haven't locked a plan yet."; return; }
-  list.forEach(p => {
-    const card = el("article", null, "card");
-    card.append(el("h3", Agent.COINS[p.asset] + (p.long ? " long" : " short")), el("p", `Entry ${usd(p.entry)}, stop ${usd(p.stop)}, target ${usd(p.target)}`), el("p", "“" + p.reason + "”", "soft"));
-    if (p.closedAt) { const v = Agent.judge(p); card.append(el("p", v.text + ` (${usd(p.exit)})`, v.kept ? "up" : "down")); box.append(card); return; }
-    const note = el("p", "Agent is checking the price…", "agent"); card.append(note);
-    Agent.watch(p).then(w => { const pin = el("span", null, "pin"); pin.style.left = Math.max(0, Math.min(100, (w.now - p.stop) / (p.target - p.stop) * 100)) + "%"; bar.append(pin); note.textContent = w.text; note.classList.toggle("alert", w.alert); }).catch(() => { note.textContent = "Prices aren't loading right now. Check your exchange."; });
-    const bar = el("div", null, "bar"), ends = el("div", null, "ends"), split = Math.abs(p.entry - p.stop) / Math.abs(p.target - p.stop) * 100;
-    const l = el("i", null, "l"), w = el("i", null, "w"); l.style.width = split + "%"; w.style.width = 100 - split + "%"; bar.append(l, w);
-    ends.append(el("span", "Stop " + usd(p.stop)), el("span", "Target " + usd(p.target)));
-    const row = el("div", null, "actions");
-    if (p.lastDay < Math.floor(Date.now() / 86400000)) {
-      const calm = el("button", "Still on plan"), tempt = el("button", "Tempted to break it");
-      calm.onclick = () => send(c => c.checkIn(p.id, false), "Checked in. Keep going.");
-      tempt.onclick = () => send(c => c.checkIn(p.id, true), "Logged. Read your reason again before you touch anything.");
-      row.append(calm, tempt);
-    } else row.append(el("span", "Checked in today", "soft"));
-    const f = el("form", null, "inline"), x = el("input"), b = el("button", "Close plan"); x.inputMode = "decimal"; x.placeholder = "Exit price ($)"; x.setAttribute("aria-label", "Exit price"); f.append(x, b);
-    f.onsubmit = e => { e.preventDefault(); const v = Number(x.value.replace(/[$,\s]/g, "")); if (!(v > 0 && v < 1e9)) return say("Enter the price you got out at."); send(c => c.close(p.id, units(v)), "Plan closed. " + Agent.judge({ ...p, exit: v }).text + "."); };
-    card.insertBefore(bar, note); card.insertBefore(ends, note); card.append(row, f); box.append(card);
-  });
-}
-
-$("plan").onsubmit = async e => {
-  e.preventDefault(); if (busy) return;
-  const p = { asset: Number($("asset").value), long: $("side").value === "long", entry: num("entry"), stop: num("stop"), target: num("target"), reason: $("reason").value.trim() };
-  if ([p.entry, p.stop, p.target].some(Number.isNaN)) return say("Enter prices as plain numbers.");
-  if (p.long ? !(p.stop < p.entry && p.entry < p.target) : !(p.target < p.entry && p.entry < p.stop)) return say(p.long ? "For a long, the stop goes below your entry and the target above it." : "For a short, the stop goes above your entry and the target below it.");
-  if (new TextEncoder().encode(p.reason).length > 280) return say("Your reason is too long.");
-  const box = $("review"); box.hidden = false; box.replaceChildren(el("p", "Checking your plan against the market…")); say("");
-  try {
-    const own = plans.filter(x => x.trader === me), r = await Agent.review(p, own.filter(x => x.closedAt), own.filter(x => !x.closedAt).length);
-    box.replaceChildren(el("p", `Price now: ${usd(r.now)}. You stand to make ${r.ratio.toFixed(1)}× what you risk.`));
-    if (r.questions.length) { box.append(el("strong", "Before you lock it:")); const ul = el("ul"); r.questions.forEach(q => ul.append(el("li", q))); box.append(ul); }
-    else box.append(el("p", "Nothing in this plan trips my checks. That doesn't mean it will win."));
-  } catch (err) { box.replaceChildren(el("p", "Prices aren't loading right now, so I can't check this plan. You can still lock it.")); }
-  const b = el("button", "Lock this plan on Metis", "primary"); b.type = "button";
-  b.onclick = async () => { if (await send(c => c.lock(p.asset, p.long, units(p.entry), units(p.stop), units(p.target), p.reason), "Plan locked. It can't be changed now.")) { box.hidden = true; $("plan").reset(); } };
-  box.append(b);
-};
-// Draw the plan as a price scale: profit zone, loss zone, live price
-const seen = {};
-async function drawScale() {
-  const asset = Number($("asset").value), long = $("side").value === "long", box = $("scale"), d = long ? 1 : -1;
-  if (!seen[asset] || Date.now() - seen[asset].at > 30000) {
-    try { seen[asset] = { at: Date.now(), price: await Agent.price(asset) }; } catch (e) { /* keep the last price, if any */ }
-    if (asset !== Number($("asset").value)) return;
-  }
-  const now = seen[asset] && seen[asset].price;
-  $("viewNow").textContent = Agent.COINS[asset] + (now ? " now " + usd(now) : " price unavailable");
-  let entry = num("entry"), stop = num("stop"), target = num("target");
-  const mine = (target - entry) * d > 0 && (entry - stop) * d > 0;
-  if (!mine) { if (!now) { box.replaceChildren(); return; } entry = now; stop = now * (1 - .04 * d); target = now * (1 + .09 * d); }
-  $("viewTitle").textContent = mine ? "Your plan" : "Example plan";
-  const lo = Math.min(stop, target), hi = Math.max(stop, target), y = v => 6 + (hi - v) / (hi - lo) * 88, e = y(entry);
-  box.className = "scale" + (long ? "" : " short");
-  const zone = (cls, a, b) => { const z = el("div", null, "zone " + cls); z.style.top = Math.min(a, b) + "%"; z.style.height = Math.abs(a - b) + "%"; return z; };
-  const tag = (name, v, at) => { const t = el("div", null, "tag"); t.append(el("b", usd(v)), el("span", name)); t.style.top = at + "%"; return t; };
-  const change = v => Math.abs((v - entry) / entry * 100).toFixed(1) + "%";
-  box.replaceChildren(zone("win", y(target), e), zone("lose", y(stop), e),
-    tag("Target, " + change(target) + " gain", target, y(target)), tag("Entry", entry, Math.max(23, Math.min(77, e))), tag("Stop, " + change(stop) + " loss", stop, y(stop)));
-  if (now && now >= lo && now <= hi) { const n = el("div", null, "now"); n.style.top = y(now) + "%"; box.append(n); }
-}
-$("plan").oninput = () => { $("review").hidden = true; drawScale(); };
-$("plan").onreset = () => setTimeout(drawScale);
-setInterval(drawScale, 60000); drawScale();
-$("connect").onclick = () => connect().then(load).catch(e => say(plainError(e)));
-$("nameForm").onsubmit = e => { e.preventDefault(); const n = $("name").value.trim(); if (!n) return; if (new TextEncoder().encode(n).length > 32) return say("That name is too long."); send(c => c.setHandle(n), "Name saved."); };
-if (live) { const a = el("a", "View the contract on the Metis explorer"); a.href = C.explorer + "/address/" + C.contract; $("contract").append(a); } else say("Not launched yet. The contract address still needs adding to config.js.");
-if (window.ethereum && window.ethereum.on) window.ethereum.on("accountsChanged", () => location.reload());
-setInterval(() => { if (!busy && me && !(document.activeElement && $("mine").contains(document.activeElement))) load(); }, 120000);
-load();
-</script>
+<script src="chart.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

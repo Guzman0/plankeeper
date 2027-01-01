@@ -21,7 +21,7 @@ An agent that holds traders to their own plan, built on Metis Andromeda.
 
 - `contracts/PlanKeeper.sol`: Solidity 0.8.24, optimizer on with 200 runs, EVM version `london`
 - `agent.js`: the agent's checks
-- `index.html`: the app
+- `index.html`, `app.js`, `chart.js`: the app and its interactive chart
 - `deploy.html`: deploys the contract from your own wallet
 - `config.js`: contract address and network settings
 
